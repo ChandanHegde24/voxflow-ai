@@ -55,7 +55,7 @@ python -m pip install -e ".\backend[dev]"
 python -m uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
 ```
 
-To connect to PostgreSQL from this environment, install the binary driver extra with `python -m pip install -e ".\backend[dev,postgres]"`. Start the API without a database for liveness checks; no database connection is made during startup.
+Start the API without a running database for liveness checks; the database engine is initialized only when a database operation is requested. For PostgreSQL connections on Windows, install the binary driver extra with `python -m pip install -e ".\backend[dev,postgres]"`.
 
 Check liveness at <http://127.0.0.1:8000/api/health> (also available under `/api/v1/health`) and API docs at <http://127.0.0.1:8000/docs>.
 
@@ -81,7 +81,7 @@ From the repository root, with Docker Desktop running:
 docker compose up -d postgres
 ```
 
-The compose credentials are for local development only. Do not reuse them in a public deployment. No migrations are present yet.
+The Compose password comes from `.env`; use only local-development values. Alembic migrations and database initialization instructions are documented in [database/README.md](database/README.md).
 
 ## Configuration
 
