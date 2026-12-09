@@ -51,11 +51,15 @@ The API process can start without PostgreSQL because the current health route is
 py -3.12 -m venv backend\.venv
 backend\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -e .\backend
+python -m pip install -e ".\backend[dev]"
 python -m uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
 ```
 
-Check liveness at <http://127.0.0.1:8000/api/v1/health/live> and API docs at <http://127.0.0.1:8000/docs>.
+To connect to PostgreSQL from this environment, install the binary driver extra with `python -m pip install -e ".\backend[dev,postgres]"`. Start the API without a database for liveness checks; no database connection is made during startup.
+
+Check liveness at <http://127.0.0.1:8000/api/health> (also available under `/api/v1/health`) and API docs at <http://127.0.0.1:8000/docs>.
+
+Run backend tests from the repository root with `python -m pytest backend/tests`.
 
 ### 3. Install frontend dependencies and start Vite
 

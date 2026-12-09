@@ -1,27 +1,58 @@
-"""FastAPI application entry point."""
+"""FastAPI application factory and process lifecycle."""
+
+from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
+import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router
+from app.api.routes.health import router as health_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
+from app.db.session import engine
+from app.middleware.request_context import RequestContextMiddleware
+from app.utils.logging import configure_logging
 
 settings = get_settings()
-app = FastAPI(title=settings.app_name, version="0.1.0")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
-)
-register_exception_handlers(app)
-app.include_router(api_router, prefix=settings.api_v1_prefix)
+logger = logging.getLogger(__name__)
 
 
-@app.get("/", tags=["system"])
-def root() -> dict[str, str]:
-    """Expose a small service identity response; this does not imply readiness."""
-    return {"service": settings.app_name, "status": "running"}
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    """Initialize process-wide resources and release them on shutdown."""
+    configure_logging(settings.log_level)
+    logger.info("Application startup", extra={"environment": settings.app_env})
+    try:
+        yield
+    finally:
+        engine.dispose()
+        logger.info("Application shutdown")
+
+
+def create_app() -> FastAPI:
+    """Build the application with configured middleware, routers, and handlers."""
+    application = FastAPI(
+        title=settings.app_name,
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url="/docs",
+        redoc_url="/redoc",
+        openapi_url="/openapi.json",
+    )
+    application.add_middleware(RequestContextMiddleware)
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    )
+    register_exception_handlers(application)
+    application.include_router(health_router, prefix="/api")
+    application.include_router(api_router, prefix=settings.api_v1_prefix)
+    return application
+
+
+app = create_app()

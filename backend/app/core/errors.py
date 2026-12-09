@@ -1,7 +1,7 @@
 """Centralized HTTP error response handling."""
 
-from uuid import uuid4
 import logging
+from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -11,12 +11,17 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 logger = logging.getLogger(__name__)
 
 
+def _request_id(request: Request) -> str:
+    """Reuse the middleware request ID or generate one for isolated handler calls."""
+    return getattr(request.state, "request_id", None) or request.headers.get("X-Request-ID") or str(uuid4())
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Register safe, consistent error envelopes for known request errors."""
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-        request_id = request.headers.get("X-Request-ID", str(uuid4()))
+        request_id = _request_id(request)
         return JSONResponse(
             status_code=exc.status_code,
             headers=exc.headers,
@@ -27,7 +32,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def validation_error_handler(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        request_id = request.headers.get("X-Request-ID", str(uuid4()))
+        request_id = _request_id(request)
         return JSONResponse(
             status_code=422,
             content={
@@ -41,7 +46,7 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def unexpected_error_handler(request: Request, exc: Exception) -> JSONResponse:
-        request_id = request.headers.get("X-Request-ID", str(uuid4()))
+        request_id = _request_id(request)
         logger.error("Unhandled request failure (request_id=%s)", request_id, exc_info=exc)
         return JSONResponse(
             status_code=500,
