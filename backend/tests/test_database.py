@@ -76,8 +76,8 @@ def test_transcription_crud_is_scoped_to_owner(session: Session) -> None:
 
     assert get_transcription(session, owner.id, transcription.id) == transcription
     assert get_transcription(session, another_user.id, transcription.id) is None
-    assert [row.id for row in list_transcriptions(session, owner.id)] == [transcription.id]
-    assert list_transcriptions(session, another_user.id) == []
+    assert [row.id for row in list_transcriptions(session, owner.id)[0]] == [transcription.id]
+    assert list_transcriptions(session, another_user.id)[0] == []
     assert update_transcription(
         session,
         another_user.id,
@@ -106,7 +106,11 @@ def test_unique_email_and_foreign_key_are_enforced(session: Session) -> None:
 
     session.rollback()
     with pytest.raises(IntegrityError):
-        create_transcription(session, uuid4(), TranscriptionCreate(original_text="orphan"))
+        create_transcription(
+            session,
+            uuid4(),
+            TranscriptionCreate(original_text="orphan", language="en", duration=1),
+        )
     session.rollback()
 
 

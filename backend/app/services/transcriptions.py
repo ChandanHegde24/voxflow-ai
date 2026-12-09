@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.session import transaction_scope
@@ -31,17 +31,37 @@ def get_transcription(session: Session, owner_id: UUID, transcription_id: UUID) 
 
 
 def list_transcriptions(
-    session: Session, owner_id: UUID, *, limit: int = 20, offset: int = 0
-) -> list[Transcription]:
-    """Return a bounded page of the owner's newest transcriptions."""
+    session: Session,
+    owner_id: UUID,
+    *,
+    limit: int = 20,
+    offset: int = 0,
+    search: str | None = None,
+    language: str | None = None,
+    sort: str = "desc",
+) -> tuple[list[Transcription], int]:
+    """Return one owner-scoped history page and its filtered total count."""
+    filters = [Transcription.user_id == owner_id]
+    if search:
+        filters.append(
+            or_(
+                Transcription.title.icontains(search, autoescape=True),
+                Transcription.original_text.icontains(search, autoescape=True),
+                Transcription.edited_text.icontains(search, autoescape=True),
+            )
+        )
+    if language:
+        filters.append(Transcription.language == language)
+    count = session.scalar(select(func.count()).select_from(Transcription).where(*filters)) or 0
+    order = Transcription.created_at.asc() if sort == "asc" else Transcription.created_at.desc()
     statement = (
         select(Transcription)
-        .where(Transcription.user_id == owner_id)
-        .order_by(Transcription.created_at.desc(), Transcription.id.desc())
-        .limit(max(1, min(limit, 100)))
-        .offset(max(offset, 0))
+        .where(*filters)
+        .order_by(order, Transcription.id.desc())
+        .limit(limit)
+        .offset(offset)
     )
-    return list(session.scalars(statement))
+    return list(session.scalars(statement)), count
 
 
 def update_transcription(

@@ -13,15 +13,20 @@ TranscriptionStatus = Literal["recording", "processing", "completed", "failed", 
 class TranscriptionCreate(BaseModel):
     """Values accepted when creating a transcription owned by the caller."""
 
+    model_config = ConfigDict(extra="forbid")
+
     title: str | None = Field(default=None, max_length=200)
-    original_text: str = ""
-    language: str | None = Field(default=None, max_length=16)
-    duration: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=3)
-    status: TranscriptionStatus = "completed"
+    original_text: str = Field(min_length=1)
+    edited_text: str | None = None
+    language: str = Field(min_length=2, max_length=16)
+    duration: Decimal = Field(ge=0, max_digits=12, decimal_places=3)
+    status: Literal["completed"] = "completed"
 
 
 class TranscriptionUpdate(BaseModel):
     """Patchable user-facing transcription fields."""
+
+    model_config = ConfigDict(extra="forbid")
 
     title: str | None = Field(default=None, max_length=200)
     edited_text: str | None = None
@@ -48,3 +53,12 @@ class TranscriptionRead(BaseModel):
     status: TranscriptionStatus
     created_at: datetime
     updated_at: datetime
+
+
+class TranscriptionPage(BaseModel):
+    """A page of history results with the total matching count."""
+
+    items: list[TranscriptionRead]
+    total: int
+    limit: int
+    offset: int
