@@ -2,7 +2,7 @@
 
 ## Status
 
-This is a proposed contract. No API code was present in the inspected workspace. Paths and payloads should be implemented and versioned consistently; this document does not assert that endpoints currently exist.
+The versioned FastAPI routes are implemented for health, transcription history CRUD, and uploaded-audio inference. Authentication-provider integration and WebSocket streaming remain future work; protected routes currently fail closed until trusted middleware supplies the verified principal.
 
 ## Conventions
 
@@ -22,6 +22,7 @@ This is a proposed contract. No API code was present in the inspected workspace.
 | `POST /auth/logout` | Revoke refresh session if supported | `204` |
 | `GET /health/live` | Process liveness | `200` |
 | `GET /health/ready` | Dependency readiness (DB; model only if eagerly loaded) | `200` or `503` |
+| `POST /transcriptions/audio` | Upload audio for multilingual ASR and save non-empty result | `200` transcript and segments |
 | `POST /transcriptions` | Create live transcription metadata; WebSocket connection starts audio | `201` transcription summary |
 | `GET /transcriptions` | Paginated owner-scoped history | `200` page |
 | `GET /transcriptions/{id}` | Retrieve owner-scoped transcription and final segments | `200` detail |
@@ -97,3 +98,8 @@ Proposed transcription statuses: `recording -> processing -> completed`; termina
 ## Security and limits
 
 Require TLS, strict CORS/origin checks, authorization on every resource, bounded JSON/audio messages, maximum duration, per-user concurrent stream limit, and rate limiting. Validate protocol version and encoding/sample-rate allowlists. Do not log tokens or audio. Return generic auth failures and request IDs. Apply timeouts to auth, idle streams, inference, and database writes.
+## Uploaded audio transcription
+
+`POST /api/v1/transcriptions/audio` accepts multipart fields `audio` (required), `title` (optional), and `language_hint` (optional Whisper language code such as `en` or `hi`). An empty hint triggers automatic detection; `hinglish` is treated as auto-detection because Whisper has no Hinglish language ID. It returns completed text, detected language, language confidence, duration, segment start/end times, processing time, and `transcription_id` (null when silence yields no transcript).
+
+The endpoint accepts at most `AUDIO_MAX_FILE_BYTES` (default 25 MiB) and `AUDIO_MAX_DURATION_SECONDS` (default 600 seconds). It returns 413 for size/duration limits, 415 for unsupported/corrupted containers, 422 for empty audio or an invalid language hint, and 503 when the model is unavailable. Requests require the verified principal supplied through the authentication dependency.

@@ -1,15 +1,15 @@
 # VoxFlow AI
 
-VoxFlow AI is a planned real-time multilingual speech-to-text and transcription management platform, with a focus on Hindi, English, and Hindi-English code-switching (Hinglish). The intended speech recognition engine is self-hosted Faster-Whisper, with CPU inference supported for development.
+VoxFlow AI is a multilingual speech-to-text and transcription management platform focused on Hindi, English, and Hindi-English code-switching (Hinglish). The backend includes Faster-Whisper upload inference and database-backed transcription history APIs.
 
-> **Project status:** This repository currently contains an initial structure and service foundations only. Audio capture, model inference, authentication, transcript CRUD, database migrations, and cloud deployment are not implemented. The frontend explicitly reports this status rather than simulating those features.
+> **Project status:** The backend supports uploaded audio inference and transcription history CRUD. Real-time browser audio capture, authentication-provider integration, and cloud deployment remain future work. The history API fails closed until trusted auth middleware provides a verified user identity.
 
 ## Planned technology stack
 
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS, React Router, Axios, Lucide React
 - **Backend:** Python 3.12, FastAPI, Pydantic Settings, SQLAlchemy
-- **AI:** Faster-Whisper multilingual model; optional Silero VAD
-- **Database:** PostgreSQL with Alembic migrations (not initialized yet)
+- **AI:** Faster-Whisper multilingual model with PyAV/FFmpeg decoding and built-in Silero VAD
+- **Database:** PostgreSQL with Alembic migrations
 - **DevOps:** Docker Compose, GitHub Actions, public cloud deployment (planned)
 
 See [architecture](docs/architecture.md), [database design](docs/database-design.md), [API specification](docs/api-specification.md), and [development roadmap](docs/development-roadmap.md) for proposed designs.
@@ -51,15 +51,15 @@ The API process can start without PostgreSQL because the current health route is
 py -3.12 -m venv backend\.venv
 backend\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -e ".\backend[dev]"
+python -m pip install -e ".\backend[dev,asr,postgres]"
 python -m uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
 ```
 
-Start the API without a running database for liveness checks; the database engine is initialized only when a database operation is requested. For PostgreSQL connections on Windows, install the binary driver extra with `python -m pip install -e ".\backend[dev,postgres]"`.
+The first startup downloads Whisper base model weights unless they are already cached. The default is CPU inference using int8 quantization. GPU use requires CUDA-compatible CTranslate2 and `DEVICE=cuda`; set `COMPUTE_TYPE=float16` or another supported GPU type.
 
 Check liveness at <http://127.0.0.1:8000/api/health> (also available under `/api/v1/health`) and API docs at <http://127.0.0.1:8000/docs>.
 
-Run backend tests from the repository root with `python -m pytest backend/tests`.
+Run backend tests from the repository root with `python -m pytest backend/tests`. See [ASR setup, limits, and evaluation](docs/asr.md) for audio upload details and model limitations.
 
 ### 3. Install frontend dependencies and start Vite
 
@@ -71,7 +71,7 @@ npm install
 npm run dev
 ```
 
-Open the URL printed by Vite (usually <http://localhost:5173>). The current page is a project status shell, not a transcription UI.
+Open the URL printed by Vite (usually <http://localhost:5173>). The current page is a project status shell; browser recording and history UI are not implemented yet.
 
 ### 4. Start local PostgreSQL (optional at this stage)
 
@@ -87,12 +87,14 @@ The Compose password comes from `.env`; use only local-development values. Alemb
 
 Copy `.env.example` to `.env` and adjust values for local development. Backend settings are read through Pydantic Settings. The frontend reads `VITE_API_BASE_URL` from `frontend/.env.local`; its sample points to `http://localhost:8000/api/v1`.
 
-## Current runnable endpoints
+## Current backend endpoints
 
 - `GET /` returns service identity.
-- `GET /api/v1/health/live` reports that the API process responds. It does not verify database or model readiness.
+- `GET /api/health` reports process liveness.
+- `POST /api/v1/transcriptions/audio` accepts an audio file, returns text and timestamps, and persists non-empty results.
+- `GET`, `POST`, `PUT`, and `DELETE /api/v1/transcriptions` manage completed transcription history.
 
-No REST transcription endpoints or WebSocket streaming implementation exists yet.
+Transcription endpoints require an upstream authentication layer to set the verified principal on request state. WebSocket streaming is not implemented.
 
 ## Development status and next steps
 

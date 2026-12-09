@@ -3,7 +3,18 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user_id
@@ -15,11 +26,71 @@ from app.schemas.transcriptions import (
     TranscriptionRead,
     TranscriptionUpdate,
 )
+from app.core.config import get_settings
+from app.schemas.asr import AudioTranscriptionResponse
+from app.services.asr.errors import (
+    ASRError,
+    AudioTooLongError,
+    EmptyAudioError,
+    InvalidLanguageHintError,
+    ModelInitializationError,
+    UnsupportedAudioError,
+)
 from app.services import transcriptions as service
 
 router = APIRouter(prefix="/transcriptions", tags=["transcriptions"])
 CurrentUser = Annotated[UUID, Depends(get_current_user_id)]
 Database = Annotated[Session, Depends(get_db)]
+
+
+@router.post("/audio", response_model=AudioTranscriptionResponse, status_code=200)
+async def transcribe_audio(
+    request: Request,
+    owner_id: CurrentUser,
+    session: Database,
+    audio: UploadFile = File(...),
+    title: str | None = Form(default=None, max_length=200),
+    language_hint: str | None = Form(default=None, max_length=16),
+) -> AudioTranscriptionResponse:
+    """Transcribe bounded uploaded audio and persist non-empty finalized speech."""
+    settings = get_settings()
+    try:
+        content = await audio.read(settings.audio_max_file_bytes + 1)
+    finally:
+        await audio.close()
+    if len(content) > settings.audio_max_file_bytes:
+        raise HTTPException(status_code=413, detail="Audio file exceeds the configured size limit.")
+
+    engine = getattr(request.app.state, "asr_engine", None)
+    if engine is None:
+        raise HTTPException(status_code=503, detail="Speech recognition is not available.")
+    try:
+        result = await engine.transcribe(content, language_hint=language_hint)
+    except AudioTooLongError as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except (EmptyAudioError, InvalidLanguageHintError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except UnsupportedAudioError as exc:
+        raise HTTPException(status_code=415, detail=str(exc)) from exc
+    except ModelInitializationError as exc:
+        raise HTTPException(status_code=503, detail="Speech recognition is not available.") from exc
+    except ASRError as exc:
+        raise HTTPException(status_code=422, detail="Audio could not be transcribed.") from exc
+
+    record_id = None
+    if result.text.strip():
+        record = service.create_transcription(
+            session,
+            owner_id,
+            TranscriptionCreate(
+                title=title,
+                original_text=result.text,
+                language=result.language or "und",
+                duration=round(result.duration, 3),
+            ),
+        )
+        record_id = record.id
+    return AudioTranscriptionResponse(**result.model_dump(), transcription_id=record_id)
 
 
 @router.post(

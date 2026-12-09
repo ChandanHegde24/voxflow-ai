@@ -14,8 +14,6 @@ from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
 from app.models import User
-from app.services.users import create_user
-from app.schemas.users import UserCreate
 
 
 @pytest.fixture
@@ -140,6 +138,26 @@ def test_transcription_api_validation_and_user_isolation(
     ).status_code == 404
     assert client.delete(f"/api/v1/transcriptions/{transcription_id}").status_code == 404
     assert client.get("/api/v1/transcriptions").json()["total"] == 0
+
+
+def test_uploaded_audio_uses_asr_service_and_persists_history(
+    api_client: tuple[TestClient, dict[str, UUID]],
+) -> None:
+    client, _users = api_client
+    response = client.post(
+        "/api/v1/transcriptions/audio",
+        files={"audio": ("sample.wav", b"test audio bytes", "audio/wav")},
+        data={"title": "Audio upload", "language_hint": "en"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["text"] == "Test transcript"
+    assert payload["language"] == "en"
+    assert payload["segments"][0]["start"] == 0
+    assert payload["transcription_id"]
+    stored = client.get(f"/api/v1/transcriptions/{payload['transcription_id']}")
+    assert stored.status_code == 200
+    assert stored.json()["original_text"] == "Test transcript"
 
 
 def test_transcription_endpoints_fail_closed_without_authenticated_principal() -> None:
