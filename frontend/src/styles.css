@@ -35,3 +35,11 @@ html.theme-light .text-slate-500,
 html.theme-light .text-slate-600 { color: #64748b !important; }
 html.theme-light .hover\:bg-slate-800:hover { background-color: #e8eef5 !important; }
 html.theme-light .divide-slate-800 > :not([hidden]) ~ :not([hidden]) { border-color: #d5dee9 !important; }
+
+@media print {
+  @page { margin: 18mm; }
+  html, body { background: #ffffff !important; color: #111827 !important; }
+  body * { visibility: hidden !important; }
+  #transcript-print, #transcript-print * { visibility: visible !important; }
+  #transcript-print { position: fixed; inset: 0; display: block !important; width: 100%; border: 0 !important; background: #ffffff !important; color: #111827 !important; box-shadow: none !important; }
+}

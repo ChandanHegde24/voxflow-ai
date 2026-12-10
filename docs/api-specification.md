@@ -24,6 +24,7 @@ The FastAPI routes are implemented for health, transcription history CRUD, uploa
 | `GET /health/ready` | Dependency readiness (DB; model only if eagerly loaded) | `200` or `503` |
 | `POST /transcriptions/audio` | Upload audio for multilingual ASR and save non-empty result | `200` transcript and segments |
 | `POST /transcriptions` | Create live transcription metadata; WebSocket connection starts audio | `201` transcription summary |
+| `GET /transcriptions/dashboard` | Return owner-scoped total count, combined duration, per-language counts/durations, and five latest records | `200` dashboard statistics |
 | `GET /transcriptions` | Paginated owner-scoped history | `200` page |
 | `GET /transcriptions/{id}` | Retrieve owner-scoped transcription and final segments | `200` detail |
 | `PATCH /transcriptions/{id}` | Update permitted metadata such as title | `200` updated summary |

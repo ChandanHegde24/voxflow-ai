@@ -108,7 +108,7 @@ export function useAudioRecorder() {
     }
   }, [fail, releaseResources])
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (title = '') => {
     releaseResources()
     setSnapshot({ ...initialSnapshot, status: 'requesting_permission' })
     segmentIdsRef.current.clear()
@@ -163,7 +163,7 @@ export function useAudioRecorder() {
 
       socket.onopen = () => {
         try {
-          socket.send(JSON.stringify({ type: 'start', codec: mimeType, language_hint: localStorage.getItem('voxflow-language') ?? 'auto' }))
+          socket.send(JSON.stringify({ type: 'start', codec: mimeType, language_hint: localStorage.getItem('voxflow-language') ?? 'auto', title: title.trim() || undefined }))
         } catch (error) { fail(friendlyError(error)) }
       }
       socket.onmessage = (message) => {
@@ -212,6 +212,7 @@ export function useAudioRecorder() {
     if (!recorder || recorder.state === 'inactive') return
     pendingControlRef.current = 'stop'
     stopSentRef.current = false
+    lastServerMessageRef.current = Date.now()
     if (recorder.state === 'paused') recorder.resume()
     recorder.stop()
   }, [])

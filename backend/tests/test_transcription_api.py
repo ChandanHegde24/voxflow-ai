@@ -94,6 +94,16 @@ def test_transcription_history_endpoints_and_filters(
     assert first_record["status"] == "completed"
     assert first_record["edited_text"].startswith("Namaste")
 
+    dashboard = client.get("/api/v1/transcriptions/dashboard")
+    assert dashboard.status_code == 200
+    assert dashboard.json()["total_transcriptions"] == 2
+    assert dashboard.json()["total_duration_seconds"] == 55.25
+    assert {item["language"]: item["count"] for item in dashboard.json()["languages"]} == {
+        "hi-en": 1,
+        "en": 1,
+    }
+    assert len(dashboard.json()["recent_transcriptions"]) == 2
+
     history = client.get("/api/v1/transcriptions?limit=1&offset=0")
     assert history.status_code == 200
     assert history.json()["total"] == 2
@@ -138,6 +148,12 @@ def test_transcription_api_validation_and_user_isolation(
     ).status_code == 404
     assert client.delete(f"/api/v1/transcriptions/{transcription_id}").status_code == 404
     assert client.get("/api/v1/transcriptions").json()["total"] == 0
+    assert client.get("/api/v1/transcriptions/dashboard").json() == {
+        "total_transcriptions": 0,
+        "total_duration_seconds": 0.0,
+        "languages": [],
+        "recent_transcriptions": [],
+    }
 
 
 def test_uploaded_audio_uses_asr_service_and_persists_history(

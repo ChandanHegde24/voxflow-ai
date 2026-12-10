@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
 import { ConfirmationDialog } from '../../components/ConfirmationDialog'
 import { ErrorMessage } from '../../components/ErrorMessage'
@@ -11,13 +11,18 @@ import { useTranscriptionHistory } from '../transcriptions/useTranscriptionHisto
 
 export function HistoryPage() {
   const [search, setSearch] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
   const [language, setLanguage] = useState('auto')
   const [sort, setSort] = useState<'newest' | 'oldest'>('newest')
   const [offset, setOffset] = useState(0)
   const [deleteTarget, setDeleteTarget] = useState<TranscriptionRecord | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const history = useTranscriptionHistory({ limit: 20, offset, search: search.trim() || undefined, language: language === 'auto' ? undefined : language, sort: sort === 'newest' ? 'desc' : 'asc' })
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setSearchQuery(search.trim()), 300)
+    return () => window.clearTimeout(timeout)
+  }, [search])
+  const history = useTranscriptionHistory({ limit: 20, offset, search: searchQuery || undefined, language: language === 'auto' ? undefined : language, sort: sort === 'newest' ? 'desc' : 'asc' })
   const records = history.data?.items ?? []
   const total = history.data?.total ?? 0
   async function confirmDelete() {

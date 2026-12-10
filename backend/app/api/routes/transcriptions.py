@@ -22,6 +22,7 @@ from app.db.session import get_db
 from app.models import Transcription
 from app.schemas.transcriptions import (
     TranscriptionCreate,
+    TranscriptionDashboardStats,
     TranscriptionPage,
     TranscriptionRead,
     TranscriptionUpdate,
@@ -127,6 +128,12 @@ def list_transcriptions(
         sort=sort,
     )
     return TranscriptionPage(items=items, total=total, limit=limit, offset=offset)
+
+
+@router.get("/dashboard", response_model=TranscriptionDashboardStats, summary="Get dashboard totals")
+def get_dashboard_stats(owner_id: CurrentUser, session: Database) -> TranscriptionDashboardStats:
+    """Return exact saved totals and recent records for the current owner."""
+    return TranscriptionDashboardStats(**service.get_dashboard_stats(session, owner_id))
 
 
 @router.get("/{transcription_id}", response_model=TranscriptionRead)

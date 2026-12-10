@@ -55,6 +55,23 @@ class TranscriptionRead(BaseModel):
     updated_at: datetime
 
 
+class LanguageDistribution(BaseModel):
+    """Per-language saved transcription totals for the dashboard."""
+
+    language: str
+    count: int
+    duration_seconds: float
+
+
+class TranscriptionDashboardStats(BaseModel):
+    """Owner-scoped aggregates and the five latest saved transcripts."""
+
+    total_transcriptions: int
+    total_duration_seconds: float
+    languages: list[LanguageDistribution]
+    recent_transcriptions: list[TranscriptionRead]
+
+
 class TranscriptionPage(BaseModel):
     """A page of history results with the total matching count."""
 

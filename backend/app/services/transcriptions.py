@@ -64,6 +64,42 @@ def list_transcriptions(
     return list(session.scalars(statement)), count
 
 
+def get_dashboard_stats(session: Session, owner_id: UUID) -> dict[str, object]:
+    """Return exact owner-scoped aggregates and recent records."""
+    total = session.scalar(
+        select(func.count()).select_from(Transcription).where(Transcription.user_id == owner_id)
+    ) or 0
+    duration = session.scalar(
+        select(func.coalesce(func.sum(Transcription.duration), 0)).where(
+            Transcription.user_id == owner_id
+        )
+    ) or 0
+    language_rows = session.execute(
+        select(
+            Transcription.language,
+            func.count().label("record_count"),
+            func.coalesce(func.sum(Transcription.duration), 0).label("duration_seconds"),
+        )
+        .where(Transcription.user_id == owner_id)
+        .group_by(Transcription.language)
+        .order_by(func.count().desc(), Transcription.language.asc())
+    ).all()
+    recent, _ = list_transcriptions(session, owner_id, limit=5, offset=0)
+    return {
+        "total_transcriptions": total,
+        "total_duration_seconds": float(duration),
+        "languages": [
+            {
+                "language": language or "und",
+                "count": count,
+                "duration_seconds": float(language_duration),
+            }
+            for language, count, language_duration in language_rows
+        ],
+        "recent_transcriptions": recent,
+    }
+
+
 def update_transcription(
     session: Session,
     owner_id: UUID,
