@@ -1,8 +1,8 @@
 # VoxFlow AI
 
-VoxFlow AI is a multilingual speech-to-text and transcription management platform focused on Hindi, English, and Hindi-English code-switching (Hinglish). The backend includes Faster-Whisper upload inference and database-backed transcription history APIs.
+VoxFlow AI is a multilingual speech-to-text and transcription management platform focused on Hindi, English, and Hindi-English code-switching (Hinglish). It includes Faster-Whisper upload inference, buffered WebSocket microphone transcription, and database-backed history APIs.
 
-> **Project status:** The backend supports uploaded audio inference and transcription history CRUD. Real-time browser audio capture, authentication-provider integration, and cloud deployment remain future work. The history API fails closed until trusted auth middleware provides a verified user identity.
+> **Project status:** The backend and browser support uploaded and buffered live audio transcription plus transcription history CRUD. Authentication-provider integration and cloud deployment remain future work. Protected routes fail closed until trusted auth middleware provides a verified user identity.
 
 ## Planned technology stack
 
@@ -71,7 +71,7 @@ npm install
 npm run dev
 ```
 
-Open the URL printed by Vite (usually <http://localhost:5173>). The current page is a project status shell; browser recording and history UI are not implemented yet.
+Open the URL printed by Vite (usually <http://localhost:5173>). The page records through the browser microphone, streams MediaRecorder chunks over `/ws/transcribe`, supports pause/resume, and displays draft and finalized text. WebSocket authentication depends on a same-site session cookie and upstream auth middleware; no demo identity is fabricated.
 
 ### 4. Start local PostgreSQL (optional at this stage)
 
@@ -85,17 +85,18 @@ The Compose password comes from `.env`; use only local-development values. Alemb
 
 ## Configuration
 
-Copy `.env.example` to `.env` and adjust values for local development. Backend settings are read through Pydantic Settings. The frontend reads `VITE_API_BASE_URL` from `frontend/.env.local`; its sample points to `http://localhost:8000/api/v1`.
+Copy `.env.example` to `.env` and adjust values for local development. Backend settings are read through Pydantic Settings. The frontend reads `VITE_API_BASE_URL` and `VITE_TRANSCRIPTION_WS_URL` from `frontend/.env.local`.
 
 ## Current backend endpoints
 
 - `GET /` returns service identity.
 - `GET /api/health` reports process liveness.
 - `POST /api/v1/transcriptions/audio` accepts an audio file, returns text and timestamps, and persists non-empty results.
+- `WS /ws/transcribe` accepts authenticated browser audio chunks and emits partial/final events; stop flushes and persists the completed transcript.
 - `GET`, `POST`, `PUT`, and `DELETE /api/v1/transcriptions` manage completed transcription history.
 
-Transcription endpoints require an upstream authentication layer to set the verified principal on request state. WebSocket streaming is not implemented.
+Transcription endpoints require an upstream authentication layer to set the verified principal on request or WebSocket state. See the [WebSocket protocol and streaming trade-offs](docs/api-specification.md#websocket-protocol-implemented).
 
 ## Development status and next steps
 
-The recommended order is backend/database/auth foundation, inference and WebSocket protocol, frontend recording/history flows, test and Docker hardening, then GitHub CI and cloud deployment. Refer to the roadmap for phase exit criteria. No source code is committed automatically by this setup.
+The recommended next steps are authentication-provider integration, transcription history UI, test and Docker hardening, then GitHub CI and cloud deployment. Refer to the roadmap for phase exit criteria. No source code is committed automatically by this setup.

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from app.schemas.asr import ASRResult, ASRSegment
 from app.services.asr.base import ASREngine
 from app.services.asr.errors import (
+    ASRError,
     AudioTooLongError,
     EmptyAudioError,
     InvalidLanguageHintError,
@@ -73,13 +74,23 @@ class WhisperService(ASREngine):
 
     async def transcribe(self, audio: bytes, language_hint: str | None = None) -> ASRResult:
         """Run decode and inference in a worker thread, bounded by configured capacity."""
-        if self._model is None:
-            raise ModelInitializationError("The ASR model is not initialized.")
         hint = _normalize_language_hint(language_hint)
         async with self._semaphore:
             return await asyncio.to_thread(self._transcribe_sync, audio, hint)
 
-    def _transcribe_sync(self, audio: bytes, language_hint: str | None) -> ASRResult:
+    async def transcribe_window(
+        self, audio: bytes, *, window_seconds: float, language_hint: str | None = None
+    ) -> ASRResult:
+        """Decode the growing container and infer on its overlapping tail window."""
+        hint = _normalize_language_hint(language_hint)
+        async with self._semaphore:
+            return await asyncio.to_thread(
+                self._transcribe_sync, audio, hint, max(1.0, window_seconds)
+            )
+
+    def _transcribe_sync(
+        self, audio: bytes, language_hint: str | None, window_seconds: float | None = None
+    ) -> ASRResult:
         import av
         import numpy as np
 
@@ -92,6 +103,11 @@ class WhisperService(ASREngine):
                 f"Audio exceeds the {self.max_duration_seconds}-second duration limit."
             )
 
+        offset = 0.0
+        if window_seconds is not None and duration > window_seconds:
+            offset = duration - window_seconds
+            samples = samples[int(offset * 16000):]
+
         # Near-zero PCM is handled directly so Whisper cannot hallucinate from silence.
         if float(np.sqrt(np.mean(np.square(samples, dtype=np.float64)))) < 1e-5:
             return ASRResult(
@@ -103,6 +119,8 @@ class WhisperService(ASREngine):
                 processing_time_seconds=time.perf_counter() - started,
             )
 
+        if self._model is None:
+            raise ModelInitializationError("The ASR model is not initialized.")
         assert self._model is not None
         try:
             segment_stream, info = self._model.transcribe(
@@ -112,7 +130,11 @@ class WhisperService(ASREngine):
                 vad_filter=self.vad_filter,
             )
             segments = [
-                ASRSegment(start=float(item.start), end=float(item.end), text=item.text.strip())
+                ASRSegment(
+                    start=offset + float(item.start),
+                    end=offset + float(item.end),
+                    text=item.text.strip(),
+                )
                 for item in segment_stream
                 if item.text.strip()
             ]
@@ -198,8 +220,8 @@ def _normalize_language_hint(language_hint: str | None) -> str | None:
     if language_hint is None or language_hint.strip().lower() in {"", "auto", "hinglish"}:
         return None
     language = language_hint.strip().lower()
-    from faster_whisper.tokenizer import LANGUAGES
+    from faster_whisper.tokenizer import _LANGUAGE_CODES
 
-    if not re.fullmatch(r"[a-z]{2,3}", language) or language not in LANGUAGES:
+    if not re.fullmatch(r"[a-z]{2,3}", language) or language not in _LANGUAGE_CODES:
         raise InvalidLanguageHintError("Use a supported Whisper language code or 'auto'.")
     return language

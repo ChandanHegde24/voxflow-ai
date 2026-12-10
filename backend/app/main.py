@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router
 from app.api.routes.health import router as health_router
+from app.api.routes.websocket_transcriptions import router as websocket_transcriptions_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.db.session import dispose_engine
@@ -68,6 +69,7 @@ def create_app() -> FastAPI:
     register_exception_handlers(application)
     application.include_router(health_router, prefix="/api")
     application.include_router(api_router, prefix=settings.api_v1_prefix)
+    application.include_router(websocket_transcriptions_router)
     return application
 
 

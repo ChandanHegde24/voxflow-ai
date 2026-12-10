@@ -16,6 +16,12 @@ class ASREngine(ABC):
     async def transcribe(self, audio: bytes, language_hint: str | None = None) -> ASRResult:
         """Transcribe encoded audio bytes into text and timestamped segments."""
 
+    async def transcribe_window(
+        self, audio: bytes, *, window_seconds: float, language_hint: str | None = None
+    ) -> ASRResult:
+        """Transcribe a rolling tail window; engines may override to crop decoded PCM."""
+        return await self.transcribe(audio, language_hint)
+
     @abstractmethod
     async def close(self) -> None:
         """Release model and inference resources."""

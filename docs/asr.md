@@ -18,11 +18,13 @@ The endpoint returns text, detected language and confidence, decoded duration, f
 
 Built-in Silero VAD is enabled by default (`AUDIO_VAD_FILTER=true`) to reduce silence processing. It can be disabled for comparison. Whisper yields finalized segment results after each upload; this endpoint does not provide partial hypotheses or live microphone streaming.
 
-The upload route uses the same verified-principal requirement as history CRUD. An authentication middleware/provider must attach the authenticated UUID as `request.state.user_id`; the API intentionally rejects unverified client-supplied IDs.
+The upload route uses the same verified-principal requirement as history CRUD. An authentication middleware/provider must attach the authenticated UUID as `request.state.user_id`; the API intentionally rejects unverified client-supplied IDs. The browser streaming approximation is documented in [the WebSocket API specification](./api-specification.md#websocket-protocol-implemented).
 
 ## Tests and evaluation
 
 Fast unit/integration tests inject a fake engine and use generated audio for silence, corrupt-file, duration-limit, and lifecycle behavior. They do not assert a fixed real-model transcription. For model quality checks, use short licensed clips, log the model/version, language hint, runtime, language output, and compare words manually against the clip reference. Do not treat one speaker or clip as an accuracy guarantee.
+
+Observed once in the current CPU-only Python 3.12 environment with Faster-Whisper `base`/`int8`: a 24.75-second synthetic English clip took 2.56 seconds; a 26.64-second CC0 Hindi reading took 3.50 seconds with auto-detection and 2.90 seconds with a Hindi hint. These are sample timings, not throughput guarantees. The same fixtures were sent through the real WebSocket path in ordered binary fragments; the Hindi file contains English-origin terms in Hindi sentences and is only a limited Hinglish-style check, not conversational code-switch validation.
 
 ## Limitations
 
@@ -30,4 +32,4 @@ Fast unit/integration tests inject a fake engine and use generated audio for sil
 - Whisper language detection selects a dominant language for a clip; code-switch boundaries are not exposed as language-specific labels.
 - Hindi-English code-switching does not have a dedicated Whisper language token. Hindi-led Hinglish may be emitted in Devanagari, including English-origin words, while a forced English hint may translate Hindi instead of preserving the original speech. Roman-script Hinglish is not guaranteed and may need a separate transliteration or correction step.
 - Proper names, numerals, technical vocabulary, and short/noisy speech need human review. The output is a draft transcript, not a guarantee of verbatim accuracy.
-- This implementation handles completed uploaded clips only. WebSocket streaming, chunk stitching, diarization, and word-level timestamps are future extensions.
+- WebSocket streaming re-decodes a growing container and runs rolling windows; latency is not token-level, and timestamp shifts may still cause omissions or repeats at window boundaries. Long-lived streams require a future incremental decoder/queue design.

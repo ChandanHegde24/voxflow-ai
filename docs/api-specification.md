@@ -1,14 +1,14 @@
-# VoxFlow AI API Specification
+﻿# VoxFlow AI API Specification
 
 ## Status
 
-The versioned FastAPI routes are implemented for health, transcription history CRUD, and uploaded-audio inference. Authentication-provider integration and WebSocket streaming remain future work; protected routes currently fail closed until trusted middleware supplies the verified principal.
+The FastAPI routes are implemented for health, transcription history CRUD, uploaded-audio inference, and buffered WebSocket transcription. Authentication-provider integration remains external; protected routes fail closed until trusted middleware supplies the verified principal.
 
 ## Conventions
 
 - REST base path: `/api/v1` over HTTPS, JSON request/response bodies.
 - IDs: UUID strings. Timestamps: ISO 8601 UTC. Durations and offsets: integer milliseconds.
-- Authentication: short-lived bearer access token for REST. WebSocket authentication follows the handshake described below.
+- Authentication: protected endpoints require a verified principal from trusted auth middleware; credentials are not accepted as user IDs. WebSocket authentication follows the handshake described below.
 - Errors use a consistent envelope: `{ "error": { "code": "...", "message": "...", "request_id": "..." } }`. Never expose stack traces, SQL, model paths, or secrets.
 - User ownership is derived from authenticated identity; clients never submit authoritative `user_id` values.
 
@@ -56,41 +56,48 @@ History supports `limit` (bounded, default 20), `cursor` or `offset` (choose one
 }
 ```
 
-## WebSocket protocol
+## WebSocket protocol (implemented)
 
-Connect to `wss://<host>/api/v1/transcriptions/{id}/stream`. Authenticate with a short-lived first JSON message (or secure same-site cookie). Avoid credentials in URL query parameters. The server verifies that the transcription belongs to the principal and is in a streamable state before accepting audio.
+Connect to `wss://<host>/ws/transcribe`. The connection requires the same trusted authentication provider as the REST API: middleware must attach a verified UUID to ASGI WebSocket state as `user_id`. Client-provided user IDs and URL tokens are not accepted. Use TLS in deployment and enforce an allowlisted browser `Origin` at the authentication middleware or gateway.
 
-### Client-to-server messages
+### Client messages
 
-JSON control messages:
+Send a JSON `start` message first. `codec` must match the selected browser encoder MIME type. Accepted values are `audio/webm`, `audio/webm;codecs=opus`, `audio/ogg`, `audio/ogg;codecs=opus`, `audio/mp4`, `audio/mpeg`, `audio/wav`, and `audio/x-wav`. Optional `language_hint` accepts a Whisper language code, `auto`, or `hinglish`; optional `title` is limited to 200 characters.
 
 ```json
-{"type":"auth","access_token":"<short-lived-token>","protocol_version":1}
-{"type":"start","encoding":"webm_opus","sample_rate_hz":48000,"channels":1,"language_hint":"auto"}
+{"type":"start","codec":"audio/webm;codecs=opus","language_hint":"auto","title":"Interview notes"}
+```
+
+After `session_started`, send binary WebSocket frames with the exact bytes emitted by one continuous `MediaRecorder` instance, in order. Do not decode/re-encode or independently wrap each event as a new file. The server appends frames to one container stream and decodes that growing stream for rolling inference. A base64 JSON alternative is supported: `{"type":"audio_chunk","data":"<base64>"}`. Empty chunks, unsupported codecs, malformed JSON/base64, chunks over 1 MiB, and streams exceeding `AUDIO_MAX_FILE_BYTES` receive an `error`; aggregate size overflow closes the connection.
+
+```json
+{"type":"pause"}
+{"type":"resume"}
 {"type":"stop"}
-{"type":"ping","client_time":"2026-12-09T12:00:00Z"}
+{"type":"cancel"}
 ```
 
-After `start` is acknowledged, send binary audio frames. Each frame contains a small versioned header (or use a documented framing format) with monotonically increasing sequence number and payload; do not assume WebSocket frame boundaries equal audio codec frames. Cap payload size and reject sequence gaps beyond the configured tolerance. Client may send `cancel` to abandon the session; cancellation semantics must mark it interrupted/failed and discard unfinalized hypotheses.
+`pause` flushes the current recording part and clears its encoded buffer. `resume` begins another part in the same logical session. `stop` flushes remaining speech, persists one completed history record for the authenticated owner when non-empty text exists, then emits completion. `cancel` discards buffered and accumulated output without persistence. A dropped connection discards unpersisted state.
 
-### Server-to-client events
+### Server events
 
 ```json
-{"type":"ready","transcription_id":"uuid","protocol_version":1}
-{"type":"partial","segment_id":"uuid","revision":3,"text":"नमस्ते, I am","start_ms":0,"end_ms":2100}
-{"type":"final","segment":{"id":"uuid","sequence":0,"text":"नमस्ते, I am here.","start_ms":0,"end_ms":2900}}
-{"type":"status","status":"processing"}
-{"type":"completed","transcription_id":"uuid","duration_ms":2900}
-{"type":"error","code":"INFERENCE_OVERLOADED","message":"Transcription is temporarily busy.","retryable":true}
-{"type":"pong","server_time":"2026-12-09T12:00:00Z"}
+{"type":"session_started","session_id":"uuid","timestamp":1765300000.0}
+{"type":"partial_transcript","session_id":"uuid","segment_id":"uuid-partial","text":"The meeting starts","language":"en","timestamp":{"start":0.0,"end":4.0},"final":false}
+{"type":"final_segment","session_id":"uuid","segment_id":"uuid-1","text":"The meeting starts now.","language":"en","timestamp":{"start":0.0,"end":3.2},"final":true}
+{"type":"session_completed","session_id":"uuid","transcription_id":"uuid","text":"The meeting starts now.","language":"en","duration":3.2,"timestamp":1765300005.0,"final":true}
+{"type":"error","code":"audio_too_large","message":"Audio stream exceeds the configured size limit.","session_id":"uuid","timestamp":1765300005.0}
 ```
 
-`partial` is provisional, revisioned, and may be replaced; it is not persisted and must not be shown as saved history. `final` is stable and persisted before or atomically with emission; clients should upsert by segment ID/sequence. `completed` is sent only after stop/flush and persistence succeed. If persistence cannot be confirmed, send an error and do not send `completed`.
+`partial_transcript` is provisional, can be replaced by a later hypothesis, and is never persisted as a separate segment. `final_segment` is emitted for stable ASR segments; segment IDs are unique within the session. Clients should append each final ID once and replace the partial display. Finalized segments are persisted together in the completed transcription when `stop` succeeds. `session_completed.transcription_id` is null when the recording contains no recognized speech.
 
-### Close and error behavior
+### Buffered streaming behavior and limits
 
-Use standard close codes where practical: normal closure after `completed`; policy violation for unsupported payload; application close code for auth/ownership failure. Error events include stable codes such as `AUTH_REQUIRED`, `SESSION_NOT_FOUND`, `INVALID_AUDIO`, `AUDIO_TOO_LARGE`, `RATE_LIMITED`, `INFERENCE_OVERLOADED`, `MODEL_UNAVAILABLE`, `PERSISTENCE_FAILED`, and `SESSION_TIMEOUT`. Messages are safe for display. Reconnect behavior must be explicit: do not blindly replay audio unless deduplication by transcription ID and sequence is implemented. Expired auth requires reconnect/re-authentication.
+Faster-Whisper is not token-streaming. This endpoint implements a buffered approximation: it waits at least two seconds between ASR calls, decodes the growing browser container, and transcribes an eight-second tail window. Consecutive windows overlap to retain context. Faster-Whisper's Silero VAD is applied when configured; older segments are promoted to finals. Pause/stop runs a final decode over the entire current recording part to improve language detection and transcript context, so completion can take longer than a partial. The shared service semaphore bounds concurrent model inference. Latency depends on chunk cadence, hardware, model size, and audio complexity; on CPU a partial may arrive several seconds after speech. Re-decoding the growing container costs increasing CPU and suits an initial single-process deployment rather than unbounded sessions.
 
+Partials may change or disappear. Timestamp shifts between windows can still omit or repeat words. Language is detected at the window/session level, not reliably per code-switch. Hindi, English, and Hinglish need evaluation with representative speakers; Hinglish has no dedicated Whisper language ID and is not guaranteed verbatim. Clients should stop or pause to force a flush and must not treat a partial as saved history.
+
+Authentication failures reject the handshake; protocol errors use safe display messages. Internal paths, model traces, and audio bytes are never returned. Deployments should enforce origin checks, TLS, per-user stream limits, idle timeouts, and rate limiting at the gateway.
 ## Status model and idempotency
 
 Proposed transcription statuses: `recording -> processing -> completed`; terminal alternatives are `failed` and `interrupted`. Reject invalid transitions. For REST create and mutation requests, support an idempotency key where retries could create duplicate sessions or edits. For audio, sequence numbers detect duplicates/gaps within a live connection; durable cross-connection replay is out of scope until explicitly designed.
