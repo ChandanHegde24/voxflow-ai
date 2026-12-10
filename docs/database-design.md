@@ -2,7 +2,7 @@
 
 ## Implemented initial schema
 
-The initial SQLAlchemy/Alembic schema contains `users` and `transcriptions`. It stores completed and editable transcription records. Live partial hypotheses and audio are not persisted by this schema.
+The SQLAlchemy/Alembic schema contains `users`, `auth_sessions`, and `transcriptions`. It stores account credentials as Argon2id hashes, revocable login sessions, and completed/editable transcription records. Live partial hypotheses and audio are not persisted by this schema.
 
 ## Tables
 
@@ -12,7 +12,7 @@ The initial SQLAlchemy/Alembic schema contains `users` and `transcriptions`. It 
 |---|---|---|
 | `id` | UUID | Primary key |
 | `email` | varchar(320) | Required, unique, normalized to lowercase |
-| `password_hash` | varchar(256) | Required; salted PBKDF2 hash, never plaintext |
+| `password_hash` | varchar(256) | Required; Argon2id hash, never plaintext |
 | `created_at`, `updated_at` | timestamptz | Required, UTC |
 
 ### `transcriptions`
@@ -31,14 +31,25 @@ The initial SQLAlchemy/Alembic schema contains `users` and `transcriptions`. It 
 
 Indexes support history pagination by `(user_id, created_at)` and filtering by `(user_id, status)`. Email uniqueness and nonnegative duration/status checks are enforced in the database.
 
+### `auth_sessions`
+
+| Column | Type | Rules |
+|---|---|---|
+| `id` | UUID | Primary key; referenced by access-token claims |
+| `user_id` | UUID | Required FK to `users.id`, cascade on user deletion; indexed |
+| `refresh_token_hash` | varchar(64) | Required SHA-256 digest, unique; raw refresh token is never stored |
+| `expires_at` | timestamptz | Required refresh-session expiry |
+| `revoked_at` | timestamptz | Nullable; revocation invalidates associated access JWTs |
+| `created_at` | timestamptz | Required |
+
 ## Ownership and transactions
 
-Every transcription service operation takes an owner UUID and filters by both transcription ID and owner UUID. Reads return no record and deletes report no deletion when the record is not owned by that user. Request payloads do not accept `user_id`; the future authenticated API must derive it from the verified principal. Database sessions commit after successful requests and roll back on failures. Nested service transactions use savepoints when a caller already owns a transaction.
+Every transcription service operation takes an owner UUID derived from the validated signed access token and filters by both transcription ID and owner UUID. Reads return no record and deletes report no deletion when the record is not owned by that user. Request payloads do not accept `user_id`. Database sessions commit after successful requests and roll back on failures. Nested service transactions use savepoints when a caller already owns a transaction.
 
 ## Migrations and verification
 
-Alembic revision `0001_initial_schema` creates both tables, constraints, and indexes. Apply revisions with `python -m alembic -c alembic.ini upgrade head` from `backend/`. Migrations should run once during release, before serving new application code. Tests use isolated SQLite for fast integrity and ownership checks; a PostgreSQL deployment should also run the migration and connection check against its configured `DATABASE_URL`.
+Alembic revisions `0001_initial_schema` and `0002_auth_sessions` create the required tables, constraints, and indexes. Apply revisions with `python -m alembic -c alembic.ini upgrade head` from `backend/`. Migrations should run once during release, before serving new application code. Tests use isolated SQLite for fast integrity and ownership checks; a PostgreSQL deployment should also run the migration and connection check against its configured `DATABASE_URL`.
 
 ## Future considerations
 
-Transcript segments, per-user authentication/session records, audit events, and full-text search are future schema extensions. They should be introduced with reviewed Alembic revisions when needed; the current migration does not claim to implement them.
+Transcript segments, audit events, and full-text search are future schema extensions. They should be introduced with reviewed Alembic revisions when needed.

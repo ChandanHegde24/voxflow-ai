@@ -2,7 +2,7 @@
 
 VoxFlow AI is a multilingual speech-to-text and transcription management platform focused on Hindi, English, and Hindi-English code-switching (Hinglish). It includes Faster-Whisper upload inference, buffered WebSocket microphone transcription, and database-backed history APIs.
 
-> **Project status:** The backend and browser support uploaded and buffered live audio transcription plus transcription history CRUD. Authentication-provider integration and cloud deployment remain future work. Protected routes fail closed until trusted auth middleware provides a verified user identity.
+> **Project status:** The backend and browser support uploaded and buffered live audio transcription, transcription history CRUD, and database-backed account authentication. Cloud deployment remains future work.
 
 ## Planned technology stack
 
@@ -44,6 +44,15 @@ Copy-Item frontend\.env.example frontend\.env.local
 ```
 
 The API process can start without PostgreSQL because the current health route is process liveness only and the database connection is lazy. Database-backed features will require PostgreSQL.
+
+Generate a unique signing secret before using registration or login; never commit `.env`:
+
+```powershell
+$secretBytes = [byte[]]::new(48)
+[System.Security.Cryptography.RandomNumberGenerator]::Fill($secretBytes)
+$authSecret = [Convert]::ToBase64String($secretBytes)
+(Get-Content .env) -replace '^AUTH_JWT_SECRET=.*$', "AUTH_JWT_SECRET=$authSecret" | Set-Content .env
+```
 
 ### 2. Install backend dependencies and start FastAPI
 
@@ -92,10 +101,19 @@ Copy `.env.example` to `.env` and adjust values for local development. Backend s
 - `GET /` returns service identity.
 - `GET /api/health` reports process liveness.
 - `POST /api/v1/transcriptions/audio` accepts an audio file, returns text and timestamps, and persists non-empty results.
+- `POST /api/v1/auth/register`, `/login`, `/refresh`, and `/logout` manage authenticated sessions.
 - `WS /ws/transcribe` accepts authenticated browser audio chunks and emits partial/final events; stop flushes and persists the completed transcript.
 - `GET`, `POST`, `PUT`, and `DELETE /api/v1/transcriptions` manage completed transcription history.
 
-Transcription endpoints require an upstream authentication layer to set the verified principal on request or WebSocket state. See the [WebSocket protocol and streaming trade-offs](docs/api-specification.md#websocket-protocol-implemented).
+The auth endpoints issue HTTP-only, SameSite cookies. Access tokens are short-lived and backed by revocable database sessions; refresh tokens are opaque, stored as SHA-256 digests, and rotate on every refresh. Use HTTPS and set `AUTH_COOKIE_SECURE=true` outside local development. The frontend must send credentials with requests; browser WebSockets use the same-site access cookie. `CORS_ORIGINS` must contain explicit trusted origins and cannot be `*`. Authentication routes are rate limited per process and client IP; deploy behind an IP-aware gateway or shared limiter when running multiple workers. See the [WebSocket protocol and streaming trade-offs](docs/api-specification.md#websocket-protocol-implemented).
+
+Apply the auth-session migration after starting PostgreSQL:
+
+```powershell
+python -m alembic -c backend\alembic.ini upgrade head
+```
+
+Registration requires a 12–128 character password; passwords are stored as Argon2id hashes. Failed logins return the same generic response for unknown accounts and incorrect passwords. Transcription endpoints derive ownership exclusively from the verified session and return 404 for another user's record.
 
 ## Development status and next steps
 

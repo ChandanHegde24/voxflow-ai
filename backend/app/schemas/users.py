@@ -10,7 +10,7 @@ class UserCreate(BaseModel):
     """Input required to create an account; the password is never returned."""
 
     email: str = Field(min_length=3, max_length=320)
-    password: SecretStr = Field(min_length=12, max_length=256)
+    password: SecretStr = Field(min_length=12, max_length=128)
 
     @field_validator("email")
     @classmethod
@@ -30,3 +30,15 @@ class UserRead(BaseModel):
     email: str
     created_at: datetime
     updated_at: datetime
+
+
+class LoginRequest(BaseModel):
+    """Credentials submitted to the login endpoint."""
+
+    email: str = Field(min_length=3, max_length=320)
+    password: SecretStr = Field(min_length=1, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return UserCreate.normalize_email(value)

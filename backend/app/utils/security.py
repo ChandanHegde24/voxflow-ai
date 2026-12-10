@@ -1,29 +1,52 @@
-"""Credential helpers for storing password hashes, not plaintext passwords."""
+"""Password hashing and signed access-token helpers."""
 
-import hashlib
-import hmac
-import secrets
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
-_ALGORITHM = "pbkdf2_sha256"
-_ITERATIONS = 600_000
+import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+
+from app.core.config import get_settings
+
+_password_hasher = PasswordHasher()
+_JWT_ALGORITHM = "HS256"
 
 
 def hash_password(password: str) -> str:
-    """Derive a salted PBKDF2 hash suitable for storage in the users table."""
-    salt = secrets.token_bytes(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, _ITERATIONS)
-    return f"{_ALGORITHM}${_ITERATIONS}${salt.hex()}${digest.hex()}"
+    """Hash a password with Argon2id using the library's current safe defaults."""
+    return _password_hasher.hash(password)
 
 
 def verify_password(password: str, encoded_hash: str) -> bool:
-    """Compare a candidate password against a hash created by :func:`hash_password`."""
+    """Verify a password without revealing whether parsing or comparison failed."""
     try:
-        algorithm, iterations, salt_hex, digest_hex = encoded_hash.split("$", maxsplit=3)
-        if algorithm != _ALGORITHM:
-            return False
-        digest = hashlib.pbkdf2_hmac(
-            "sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), int(iterations)
-        )
-        return hmac.compare_digest(digest.hex(), digest_hex)
-    except (ValueError, TypeError):
+        return _password_hasher.verify(encoded_hash, password)
+    except (VerifyMismatchError, VerificationError, InvalidHashError, ValueError):
         return False
+
+
+def _secret() -> str:
+    configured = get_settings().auth_jwt_secret
+    if configured is None or len(configured.get_secret_value().encode("utf-8")) < 32:
+        raise RuntimeError("Authentication signing key is not configured.")
+    return configured.get_secret_value()
+
+
+def create_access_token(user_id: UUID, session_id: UUID) -> str:
+    """Create a short-lived access JWT bound to a revocable server session."""
+    now = datetime.now(UTC)
+    expires = now + timedelta(minutes=get_settings().auth_access_token_minutes)
+    return jwt.encode(
+        {"sub": str(user_id), "sid": str(session_id), "typ": "access", "iat": now, "exp": expires},
+        _secret(),
+        algorithm=_JWT_ALGORITHM,
+    )
+
+
+def decode_access_token(token: str) -> tuple[UUID, UUID]:
+    """Validate token signature, algorithm, expiry, and access-token purpose."""
+    claims = jwt.decode(token, _secret(), algorithms=[_JWT_ALGORITHM], options={"require": ["sub", "sid", "exp", "iat"]})
+    if claims.get("typ") != "access":
+        raise jwt.InvalidTokenError("Wrong token purpose")
+    return UUID(claims["sub"]), UUID(claims["sid"])

@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     audio_vad_filter: bool = True
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
     log_level: str = "INFO"
+    auth_jwt_secret: SecretStr | None = None
+    auth_access_token_minutes: int = 15
+    auth_refresh_token_days: int = 14
+    auth_cookie_secure: bool = False
 
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parents[3] / ".env",
@@ -37,6 +41,16 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
+
+    @model_validator(mode="after")
+    def validate_security_settings(self) -> "Settings":
+        if "*" in self.cors_origins:
+            raise ValueError("CORS_ORIGINS must list explicit origins when credentials are enabled.")
+        if self.app_env.lower() in {"production", "prod"} and not self.auth_cookie_secure:
+            raise ValueError("AUTH_COOKIE_SECURE must be enabled in production.")
+        if self.auth_access_token_minutes < 1 or self.auth_refresh_token_days < 1:
+            raise ValueError("Authentication token lifetimes must be positive.")
+        return self
 
     @field_validator("model_size")
     @classmethod

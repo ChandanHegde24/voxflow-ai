@@ -176,9 +176,13 @@ def test_uploaded_audio_uses_asr_service_and_persists_history(
     assert stored.json()["original_text"] == "Test transcript"
 
 
-def test_transcription_endpoints_fail_closed_without_authenticated_principal() -> None:
-    with TestClient(app) as client:
-        response = client.get("/api/v1/transcriptions")
+def test_transcription_endpoints_fail_closed_without_authenticated_principal(
+    api_client: tuple[TestClient, dict[str, UUID]],
+) -> None:
+    client, _users = api_client
+    # Keep the isolated test database override but remove the authenticated test principal.
+    client.app.dependency_overrides.pop(get_current_user_id)
+    response = client.get("/api/v1/transcriptions")
 
     assert response.status_code == 401
     assert response.headers["www-authenticate"] == "Bearer"

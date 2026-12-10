@@ -21,3 +21,6 @@ class User(TimestampMixin, Base):
     transcriptions: Mapped[list["Transcription"]] = relationship(
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True
     )
+    auth_sessions: Mapped[list["AuthSession"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )

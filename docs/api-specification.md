@@ -2,13 +2,32 @@
 
 ## Status
 
-The FastAPI routes are implemented for health, transcription history CRUD, uploaded-audio inference, and buffered WebSocket transcription. Authentication-provider integration remains external; protected routes fail closed until trusted middleware supplies the verified principal.
+The FastAPI routes are implemented for health, authentication, transcription history CRUD, uploaded-audio inference, and buffered WebSocket transcription.
+
+## Authentication endpoints
+
+All authentication routes are under `/api/v1/auth`:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/register` | Create an account and start a session |
+| POST | `/login` | Verify credentials and start a session |
+| POST | `/refresh` | Rotate the one-time refresh credential |
+| POST | `/logout` | Revoke the active server-side session |
+
+The browser receives `voxflow_access` and `voxflow_refresh` as HTTP-only, SameSite cookies; neither token is returned in JSON. The access JWT lasts 15 minutes by default and references an `auth_sessions` row, so logout invalidates it immediately. Refresh credentials are random opaque values; only SHA-256 digests are stored, and each successful refresh revokes the old credential before issuing its replacement. Refresh credentials are scoped to `/api/v1/auth`; cookies are Secure when `AUTH_COOKIE_SECURE=true`. Set a random `AUTH_JWT_SECRET` of at least 32 bytes in the backend environment. Do not expose it through a `VITE_` variable.
+
+Credential endpoints have per-process IP rate limits. Production deployments with multiple workers should enforce shared limits at the gateway. CORS requires explicit origins; unsafe browser requests and WebSocket upgrades with an unlisted Origin are rejected. Requests without an Origin are allowed for non-browser clients, which must protect their own credentials.
+
+### Account data
+
+`POST /register` accepts `email` and `password` (12–128 characters). `POST /login` accepts the same fields. Both return only the safe user representation (`id`, `email`, and timestamps). Login failures use a generic 401 response. A successful logout returns 204 and clears the cookies. Protected transcription REST routes and WebSockets authenticate from the HTTP-only access cookie. The server never accepts a client-supplied user ID as identity.
 
 ## Conventions
 
 - REST base path: `/api/v1` over HTTPS, JSON request/response bodies.
 - IDs: UUID strings. Timestamps: ISO 8601 UTC. Durations and offsets: integer milliseconds.
-- Authentication: protected endpoints require a verified principal from trusted auth middleware; credentials are not accepted as user IDs. WebSocket authentication follows the handshake described below.
+- Authentication: protected endpoints validate an access JWT from the HTTP-only `voxflow_access` cookie. The JWT must reference an active server-side session. WebSocket upgrades use the same access cookie. Credentials are never accepted as user IDs.
 - Errors use a consistent envelope: `{ "error": { "code": "...", "message": "...", "request_id": "..." } }`. Never expose stack traces, SQL, model paths, or secrets.
 - User ownership is derived from authenticated identity; clients never submit authoritative `user_id` values.
 
@@ -16,10 +35,10 @@ The FastAPI routes are implemented for health, transcription history CRUD, uploa
 
 | Method and path | Purpose | Success |
 |---|---|---|
-| `POST /auth/register` | Create account if password auth is selected | `201` user summary |
-| `POST /auth/login` | Authenticate and issue access token | `200` token and expiry |
-| `POST /auth/refresh` | Rotate refresh credential if implemented | `200` token |
-| `POST /auth/logout` | Revoke refresh session if supported | `204` |
+| `POST /auth/register` | Create account and set HTTP-only session cookies | `201` safe user summary |
+| `POST /auth/login` | Authenticate and set HTTP-only session cookies | `200` safe user summary |
+| `POST /auth/refresh` | Rotate refresh credential and access JWT | `200` safe user summary |
+| `POST /auth/logout` | Revoke active session and clear cookies | `204` |
 | `GET /health/live` | Process liveness | `200` |
 | `GET /health/ready` | Dependency readiness (DB; model only if eagerly loaded) | `200` or `503` |
 | `POST /transcriptions/audio` | Upload audio for multilingual ASR and save non-empty result | `200` transcript and segments |

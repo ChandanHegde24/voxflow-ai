@@ -14,6 +14,7 @@ from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.db.session import dispose_engine
 from app.middleware.request_context import RequestContextMiddleware
+from app.middleware.trusted_origin import TrustedOriginMiddleware
 from app.services.asr.whisper_service import WhisperService
 from app.utils.logging import configure_logging
 
@@ -59,12 +60,14 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json",
     )
     application.add_middleware(RequestContextMiddleware)
+    application.add_middleware(TrustedOriginMiddleware)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+        expose_headers=["X-Request-ID"],
     )
     register_exception_handlers(application)
     application.include_router(health_router, prefix="/api")
