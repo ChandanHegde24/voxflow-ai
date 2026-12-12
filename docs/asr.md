@@ -18,7 +18,7 @@ The endpoint returns text, detected language and confidence, decoded duration, f
 
 Built-in Silero VAD is enabled by default (`AUDIO_VAD_FILTER=true`) to reduce silence processing. It can be disabled for comparison. Whisper yields finalized segment results after each upload; this endpoint does not provide partial hypotheses or live microphone streaming.
 
-The upload route uses the same verified-principal requirement as history CRUD. An authentication middleware/provider must attach the authenticated UUID as `request.state.user_id`; the API intentionally rejects unverified client-supplied IDs. The browser streaming approximation is documented in [the WebSocket API specification](./api-specification.md#websocket-protocol-implemented).
+The upload route uses the same verified-principal requirement as history CRUD. The backend derives the user ID from the active `voxflow_access` HTTP-only cookie; clients cannot provide an authoritative user ID. The browser streaming protocol and its buffering limitations are documented in [the API specification](./api-specification.md#websocket-protocol).
 
 ## Tests and evaluation
 

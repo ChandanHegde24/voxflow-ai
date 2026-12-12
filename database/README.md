@@ -1,34 +1,37 @@
 # PostgreSQL database
 
-The normalized schema has two tables: `users` owns account credentials and timestamps; `transcriptions` stores each owner's transcription fields. See [database-design.md](../docs/database-design.md) for the schema and privacy rules.
+The application schema contains `users`, `auth_sessions`, and `transcriptions`. SQLAlchemy models are in `backend/app/models`; Alembic revisions are in `backend/migrations/versions`. See [database design](../docs/database-design.md).
 
-## Local initialization
+## Local PostgreSQL with Docker Compose
 
 From the repository root in PowerShell:
 
 ```powershell
-python -m pip install -e ".\backend[dev,postgres]"
 Copy-Item .env.example .env
-# Change POSTGRES_PASSWORD and make DATABASE_URL use the same local password.
+notepad .env
 docker compose up -d postgres
-Set-Location backend
-python -m alembic -c alembic.ini upgrade head
+python -m pip install -e ".\backend[dev,postgres]"
+python -m alembic -c backend\alembic.ini upgrade head
 ```
 
-The database URL is read from the root `.env` file by Pydantic Settings. Never put production credentials in `.env.example`, source control, or migration files.
+Set a private local `POSTGRES_PASSWORD` and keep it synchronized with the password in `DATABASE_URL`. The root `.env` is read by backend settings and Compose; never commit it.
 
 ## Verify connectivity
 
-With PostgreSQL running and backend dependencies installed, including the optional Psycopg binary extra:
+With the project virtual environment active:
 
 ```powershell
 python -c "from sqlalchemy import text; from app.db.session import get_engine; print(get_engine().connect().execute(text('select 1')).scalar_one())"
 ```
 
-Expected output is `1`. The API liveness route intentionally does not connect to the database. To inspect applied migrations, run `..\.venv\Scripts\python.exe -m alembic -c alembic.ini current` from `backend`.
+Run this from the repository root. Expected output is `1`. To inspect applied migrations:
 
-## Transaction and ownership rules
+```powershell
+python -m alembic -c backend\alembic.ini current
+```
 
-Request sessions commit once on successful completion and roll back on exceptions. Write services use transactions or savepoints and scope every transcription operation by both record ID and owner ID. A future authenticated API must supply the owner ID from the verified principal; it must never trust a client-provided owner ID.
+## Data and verification notes
 
-Automated tests use isolated in-memory SQLite databases for fast model, constraint, transaction, and ownership checks. Production and migration verification target PostgreSQL.
+Passwords are Argon2id hashes. Refresh tokens are stored as SHA-256 digests. Transcription rows reference their owner with a cascading foreign key; application queries also enforce owner scope. Audio and partial hypotheses are not stored in this schema.
+
+The normal automated suite uses isolated SQLite databases. Run migrations and connection/integration checks against PostgreSQL before production releases; SQLite does not verify PostgreSQL-specific behavior.

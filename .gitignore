@@ -12,6 +12,24 @@ venv/
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+id_rsa
+id_ed25519
+
+# Local recordings and media; allow only documented public test fixtures
+*.aac
+*.flac
+*.m4a
+*.mp3
+*.mp4
+*.mov
+*.ogg
+*.opus
+*.wav
+*.webm
+!backend/tests/assets/english-synthetic.mp3
+!backend/tests/assets/hindi-cc0-hinglish-reading.mp3
 
 # Frontend
 node_modules/
