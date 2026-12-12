@@ -14,9 +14,10 @@ from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
 from app.models import User
+from tests.conftest import FakeASREngine
 
 
-@pytest.fixture
+@pytest.fixture(name="api_client")
 def api_client() -> Generator[tuple[TestClient, dict[str, UUID]], None, None]:
     """Run the real routes against an isolated relational test database."""
     engine = create_engine(
@@ -143,9 +144,12 @@ def test_transcription_api_validation_and_user_isolation(
     # Simulate a separately authenticated principal; record existence stays hidden.
     client.app.dependency_overrides[get_current_user_id] = lambda: users["other"]
     assert client.get(f"/api/v1/transcriptions/{transcription_id}").status_code == 404
-    assert client.put(
-        f"/api/v1/transcriptions/{transcription_id}", json={"title": "unauthorized"}
-    ).status_code == 404
+    assert (
+        client.put(
+            f"/api/v1/transcriptions/{transcription_id}", json={"title": "unauthorized"}
+        ).status_code
+        == 404
+    )
     assert client.delete(f"/api/v1/transcriptions/{transcription_id}").status_code == 404
     assert client.get("/api/v1/transcriptions").json()["total"] == 0
     assert client.get("/api/v1/transcriptions/dashboard").json() == {
@@ -174,6 +178,26 @@ def test_uploaded_audio_uses_asr_service_and_persists_history(
     stored = client.get(f"/api/v1/transcriptions/{payload['transcription_id']}")
     assert stored.status_code == 200
     assert stored.json()["original_text"] == "Test transcript"
+
+
+def test_invalid_audio_is_rejected_with_unsupported_media_status(
+    api_client: tuple[TestClient, dict[str, UUID]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services.asr.errors import UnsupportedAudioError
+
+    client, _users = api_client
+
+    async def reject_audio(_engine, _audio: bytes, language_hint: str | None = None):
+        raise UnsupportedAudioError("The uploaded file is unsupported or corrupted.")
+
+    monkeypatch.setattr(FakeASREngine, "transcribe", reject_audio)
+    response = client.post(
+        "/api/v1/transcriptions/audio",
+        files={"audio": ("broken.wav", b"not an audio container", "audio/wav")},
+    )
+
+    assert response.status_code == 415
+    assert response.json()["error"]["message"] == "The uploaded file is unsupported or corrupted."
 
 
 def test_transcription_endpoints_fail_closed_without_authenticated_principal(

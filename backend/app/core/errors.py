@@ -13,7 +13,11 @@ logger = logging.getLogger(__name__)
 
 def _request_id(request: Request) -> str:
     """Reuse the middleware request ID or generate one for isolated handler calls."""
-    return getattr(request.state, "request_id", None) or request.headers.get("X-Request-ID") or str(uuid4())
+    return (
+        getattr(request.state, "request_id", None)
+        or request.headers.get("X-Request-ID")
+        or str(uuid4())
+    )
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -25,7 +29,13 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=exc.status_code,
             headers=exc.headers,
-            content={"error": {"code": "HTTP_ERROR", "message": str(exc.detail), "request_id": request_id}},
+            content={
+                "error": {
+                    "code": "HTTP_ERROR",
+                    "message": str(exc.detail),
+                    "request_id": request_id,
+                }
+            },
         )
 
     @app.exception_handler(RequestValidationError)

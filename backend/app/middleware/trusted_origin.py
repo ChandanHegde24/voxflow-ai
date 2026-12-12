@@ -2,7 +2,7 @@
 
 import json
 
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import get_settings
 
@@ -26,10 +26,28 @@ class TrustedOriginMiddleware:
             decoded = origin.decode("latin-1")
             if decoded not in get_settings().cors_origins:
                 if kind == "websocket":
-                    await send({"type": "websocket.close", "code": 4403, "reason": "Origin not allowed"})
+                    await send(
+                        {"type": "websocket.close", "code": 4403, "reason": "Origin not allowed"}
+                    )
                     return
-                body = json.dumps({"error": {"code": "ORIGIN_NOT_ALLOWED", "message": "Request origin is not allowed."}}).encode()
-                await send({"type": "http.response.start", "status": 403, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
+                body = json.dumps(
+                    {
+                        "error": {
+                            "code": "ORIGIN_NOT_ALLOWED",
+                            "message": "Request origin is not allowed.",
+                        }
+                    }
+                ).encode()
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": 403,
+                        "headers": [
+                            (b"content-type", b"application/json"),
+                            (b"content-length", str(len(body)).encode()),
+                        ],
+                    }
+                )
                 await send({"type": "http.response.body", "body": body})
                 return
         await self.app(scope, receive, send)

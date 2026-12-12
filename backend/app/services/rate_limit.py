@@ -29,7 +29,8 @@ class SlidingWindowLimiter:
             bucket.append(now)
             if len(self._attempts) > 10_000:
                 self._attempts = {
-                    item_key: item for item_key, item in self._attempts.items()
+                    item_key: item
+                    for item_key, item in self._attempts.items()
                     if item and now - item[-1] < window_seconds
                 }
 

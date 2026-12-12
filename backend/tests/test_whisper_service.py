@@ -7,16 +7,21 @@ from types import SimpleNamespace
 
 import pytest
 
-np = pytest.importorskip("numpy", reason="install the optional ASR dependencies to run decoder tests")
+np = pytest.importorskip(
+    "numpy", reason="install the optional ASR dependencies to run decoder tests"
+)
 pytest.importorskip("av", reason="install the optional ASR dependencies to run decoder tests")
 
-from app.services.asr.errors import (
+from app.services.asr.errors import (  # noqa: E402
     AudioTooLongError,
     EmptyAudioError,
     ModelInitializationError,
     UnsupportedAudioError,
 )
-from app.services.asr.whisper_service import WhisperService, _normalize_language_hint
+from app.services.asr.whisper_service import (  # noqa: E402
+    WhisperService,
+    _normalize_language_hint,
+)
 
 
 def make_wave(*, seconds: float = 1, silence: bool = False) -> bytes:

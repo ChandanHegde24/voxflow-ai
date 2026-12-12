@@ -8,9 +8,9 @@ from fastapi import Depends, HTTPException, Request, WebSocket, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.models import AuthSession
-from app.core.config import get_settings
 from app.utils.security import decode_access_token
 
 

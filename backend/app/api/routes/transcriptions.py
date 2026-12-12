@@ -18,8 +18,10 @@ from fastapi import (
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user_id
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.models import Transcription
+from app.schemas.asr import AudioTranscriptionResponse
 from app.schemas.transcriptions import (
     TranscriptionCreate,
     TranscriptionDashboardStats,
@@ -27,8 +29,7 @@ from app.schemas.transcriptions import (
     TranscriptionRead,
     TranscriptionUpdate,
 )
-from app.core.config import get_settings
-from app.schemas.asr import AudioTranscriptionResponse
+from app.services import transcriptions as service
 from app.services.asr.errors import (
     ASRError,
     AudioTooLongError,
@@ -37,7 +38,6 @@ from app.services.asr.errors import (
     ModelInitializationError,
     UnsupportedAudioError,
 )
-from app.services import transcriptions as service
 
 router = APIRouter(prefix="/transcriptions", tags=["transcriptions"])
 CurrentUser = Annotated[UUID, Depends(get_current_user_id)]
@@ -130,7 +130,9 @@ def list_transcriptions(
     return TranscriptionPage(items=items, total=total, limit=limit, offset=offset)
 
 
-@router.get("/dashboard", response_model=TranscriptionDashboardStats, summary="Get dashboard totals")
+@router.get(
+    "/dashboard", response_model=TranscriptionDashboardStats, summary="Get dashboard totals"
+)
 def get_dashboard_stats(owner_id: CurrentUser, session: Database) -> TranscriptionDashboardStats:
     """Return exact saved totals and recent records for the current owner."""
     return TranscriptionDashboardStats(**service.get_dashboard_stats(session, owner_id))
@@ -143,7 +145,9 @@ def get_transcription(
     """Fetch a record only when it belongs to the authenticated user."""
     transcription = service.get_transcription(session, owner_id, transcription_id)
     if transcription is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transcription not found.")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Transcription not found."
+        )
     return transcription
 
 
@@ -157,7 +161,9 @@ def update_transcription(
     """Edit the title and/or user-visible transcript without replacing source text."""
     transcription = service.update_transcription(session, owner_id, transcription_id, values)
     if transcription is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transcription not found.")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Transcription not found."
+        )
     return transcription
 
 
@@ -167,5 +173,7 @@ def delete_transcription(
 ) -> Response:
     """Delete an owned transcription, hiding records owned by other users."""
     if not service.delete_transcription(session, owner_id, transcription_id):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transcription not found.")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Transcription not found."
+        )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

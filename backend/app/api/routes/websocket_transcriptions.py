@@ -24,8 +24,14 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 SUPPORTED_CODECS = {
-    "audio/webm", "audio/webm;codecs=opus", "audio/ogg", "audio/ogg;codecs=opus",
-    "audio/mp4", "audio/mpeg", "audio/wav", "audio/x-wav",
+    "audio/webm",
+    "audio/webm;codecs=opus",
+    "audio/ogg",
+    "audio/ogg;codecs=opus",
+    "audio/mp4",
+    "audio/mpeg",
+    "audio/wav",
+    "audio/x-wav",
 }
 WINDOW_SECONDS = 8.0
 UPDATE_INTERVAL_SECONDS = 2.0
@@ -93,48 +99,66 @@ async def transcribe_socket(
                 segment_id = f"{session_id}-{segment_number}"
                 transcript_parts.append(text)
                 newly_final.append(text)
-                await websocket.send_json({
-                    "type": "final_segment", "session_id": session_id,
-                    "segment_id": segment_id, "text": text, "language": language,
-                    "timestamp": {
-                        "start": time_offset + segment.start,
-                        "end": time_offset + segment.end,
-                    }, "final": True,
-                })
+                await websocket.send_json(
+                    {
+                        "type": "final_segment",
+                        "session_id": session_id,
+                        "segment_id": segment_id,
+                        "text": text,
+                        "language": language,
+                        "timestamp": {
+                            "start": time_offset + segment.start,
+                            "end": time_offset + segment.end,
+                        },
+                        "final": True,
+                    }
+                )
             finalized_until = max(finalized_until, segment.end)
 
         pending = " ".join(
-            segment.text.strip() for segment in result.segments
+            segment.text.strip()
+            for segment in result.segments
             if segment.text.strip() and segment.end > finalized_until
         ).strip()
         if pending and pending != last_partial and not flush:
-            await websocket.send_json({
-                "type": "partial_transcript", "session_id": session_id,
-                "segment_id": f"{session_id}-partial", "text": pending,
-                "language": language,
-                "timestamp": {
-                    "start": time_offset + finalized_until,
-                    "end": time_offset + now_duration,
-                },
-                "final": False,
-            })
-            last_partial = pending
-        if flush:
-            # If VAD yielded no timestamps or text remained beyond the stable
-            # horizon, flush the final hypothesis once at a user boundary.
-            remainder = pending or (result.text.strip() if not newly_final and not transcript_parts else "")
-            if remainder:
-                segment_number += 1
-                transcript_parts.append(remainder)
-                await websocket.send_json({
-                    "type": "final_segment", "session_id": session_id,
-                    "segment_id": f"{session_id}-{segment_number}", "text": remainder,
+            await websocket.send_json(
+                {
+                    "type": "partial_transcript",
+                    "session_id": session_id,
+                    "segment_id": f"{session_id}-partial",
+                    "text": pending,
                     "language": language,
                     "timestamp": {
                         "start": time_offset + finalized_until,
                         "end": time_offset + now_duration,
-                    }, "final": True,
-                })
+                    },
+                    "final": False,
+                }
+            )
+            last_partial = pending
+        if flush:
+            # If VAD yielded no timestamps or text remained beyond the stable
+            # horizon, flush the final hypothesis once at a user boundary.
+            remainder = pending or (
+                result.text.strip() if not newly_final and not transcript_parts else ""
+            )
+            if remainder:
+                segment_number += 1
+                transcript_parts.append(remainder)
+                await websocket.send_json(
+                    {
+                        "type": "final_segment",
+                        "session_id": session_id,
+                        "segment_id": f"{session_id}-{segment_number}",
+                        "text": remainder,
+                        "language": language,
+                        "timestamp": {
+                            "start": time_offset + finalized_until,
+                            "end": time_offset + now_duration,
+                        },
+                        "final": True,
+                    }
+                )
             last_partial = ""
             finalized_until = now_duration
             return now_duration
@@ -149,12 +173,22 @@ async def transcribe_socket(
             control = message.get("text")
             if raw is not None:
                 if not recording or paused:
-                    await _error(websocket, "invalid_state", "Send start or resume before audio chunks.", session_id)
+                    await _error(
+                        websocket,
+                        "invalid_state",
+                        "Send start or resume before audio chunks.",
+                        session_id,
+                    )
                     continue
                 chunk = raw
             elif control is not None:
                 if len(control.encode("utf-8")) > 128 * 1024:
-                    await _error(websocket, "message_too_large", "Control message exceeds the size limit.", session_id)
+                    await _error(
+                        websocket,
+                        "message_too_large",
+                        "Control message exceeds the size limit.",
+                        session_id,
+                    )
                     await websocket.close(code=1009)
                     return
                 try:
@@ -168,16 +202,27 @@ async def transcribe_socket(
                         # Keep recognized codec parameters intact when supplied.
                         raw_codec = str(payload.get("codec", "")).lower()
                         if raw_codec not in SUPPORTED_CODECS:
-                            raise ValueError("Unsupported audio codec. Use WebM/Opus, Ogg/Opus, MP4, MP3, or WAV.")
+                            raise ValueError(
+                                "Unsupported audio codec. Use WebM/Opus, Ogg/Opus, MP4, "
+                                "MP3, or WAV."
+                            )
                         language_hint = payload.get("language_hint")
-                        if language_hint is not None and (not isinstance(language_hint, str) or len(language_hint) > 16):
+                        if language_hint is not None and (
+                            not isinstance(language_hint, str) or len(language_hint) > 16
+                        ):
                             raise ValueError("language_hint must be a short language code or auto.")
                         title = payload.get("title")
                         if title is not None and (not isinstance(title, str) or len(title) > 200):
                             raise ValueError("title must contain at most 200 characters.")
                         recording = True
                         last_inference = time.monotonic()
-                        await websocket.send_json({"type": "session_started", "session_id": session_id, "timestamp": time.time()})
+                        await websocket.send_json(
+                            {
+                                "type": "session_started",
+                                "session_id": session_id,
+                                "timestamp": time.time(),
+                            }
+                        )
                         continue
                     if kind == "audio_chunk":
                         data = payload.get("data")
@@ -191,7 +236,13 @@ async def transcribe_socket(
                         if kind == "cancel":
                             encoded.clear()
                             transcript_parts.clear()
-                            await websocket.send_json({"type": "session_completed", "session_id": session_id, "cancelled": True})
+                            await websocket.send_json(
+                                {
+                                    "type": "session_completed",
+                                    "session_id": session_id,
+                                    "cancelled": True,
+                                }
+                            )
                             return
                         if not recording:
                             raise ValueError("Send start before session control messages.")
@@ -208,45 +259,81 @@ async def transcribe_socket(
                             continue
                         if kind == "stop":
                             recording_duration += await emit_result(flush=True)
-                            text = " ".join(part.strip() for part in transcript_parts if part.strip()).strip()
+                            text = " ".join(
+                                part.strip() for part in transcript_parts if part.strip()
+                            ).strip()
                             duration = recording_duration
                             record_id = None
                             if text:
                                 record = transcription_service.create_transcription(
-                                    session, owner_id,
+                                    session,
+                                    owner_id,
                                     TranscriptionCreate(
-                                        title=title, original_text=text, language=language or "und",
+                                        title=title,
+                                        original_text=text,
+                                        language=language or "und",
                                         duration=round(duration, 3),
                                     ),
                                 )
                                 session.commit()
                                 record_id = str(record.id)
-                            await websocket.send_json({
-                                "type": "session_completed", "session_id": session_id,
-                                "transcription_id": record_id, "text": text,
-                                "language": language, "duration": round(duration, 3),
-                                "timestamp": time.time(), "final": True,
-                            })
+                            await websocket.send_json(
+                                {
+                                    "type": "session_completed",
+                                    "session_id": session_id,
+                                    "transcription_id": record_id,
+                                    "text": text,
+                                    "language": language,
+                                    "duration": round(duration, 3),
+                                    "timestamp": time.time(),
+                                    "final": True,
+                                }
+                            )
                             return
                         continue
                     else:
-                        await _error(websocket, "invalid_message", "Unknown WebSocket message type.", session_id)
+                        await _error(
+                            websocket,
+                            "invalid_message",
+                            "Unknown WebSocket message type.",
+                            session_id,
+                        )
                         continue
                     if not recording or paused:
-                        await _error(websocket, "invalid_state", "Send start before audio chunks.", session_id)
+                        await _error(
+                            websocket,
+                            "invalid_state",
+                            "Send start before audio chunks.",
+                            session_id,
+                        )
                         continue
                 except (ValueError, ValidationError, TypeError) as exc:
                     await _error(websocket, "invalid_message", str(exc), session_id)
                     continue
             else:
-                await _error(websocket, "invalid_message", "Expected a JSON control message or binary audio frame.", session_id)
+                await _error(
+                    websocket,
+                    "invalid_message",
+                    "Expected a JSON control message or binary audio frame.",
+                    session_id,
+                )
                 continue
 
             if len(chunk) == 0:
-                await _error(websocket, "empty_chunk", "Audio chunks must not be empty.", session_id)
+                await _error(
+                    websocket, "empty_chunk", "Audio chunks must not be empty.", session_id
+                )
                 continue
-            if len(chunk) > 1024 * 1024 or len(encoded) + len(chunk) > settings.audio_max_file_bytes:
-                await _error(websocket, "audio_too_large", "Audio stream exceeds the configured size limit.", session_id)
+            if (
+                len(chunk) > 1024 * 1024
+                or len(encoded) + len(chunk) > settings.audio_max_file_bytes
+            ):
+                await _error(
+                    websocket,
+                    "audio_too_large",
+                    "Audio stream exceeds the configured size limit.",
+                    session_id,
+                )
                 await websocket.close(code=1009)
                 return
             encoded.extend(chunk)
@@ -266,7 +353,12 @@ async def transcribe_socket(
     except Exception:
         logger.exception("Transcription WebSocket failed", extra={"session_id": session_id})
         try:
-            await _error(websocket, "internal_error", "The transcription session ended unexpectedly.", session_id)
+            await _error(
+                websocket,
+                "internal_error",
+                "The transcription session ended unexpectedly.",
+                session_id,
+            )
         except Exception:
             pass
     finally:
@@ -278,6 +370,16 @@ async def transcribe_socket(
             pass
 
 
-async def _error(websocket: WebSocket, code: str, message: str, session_id: str | None = None) -> None:
+async def _error(
+    websocket: WebSocket, code: str, message: str, session_id: str | None = None
+) -> None:
     """Send a protocol-safe error without exposing internal paths or traces."""
-    await websocket.send_json({"type": "error", "code": code, "message": message, "session_id": session_id, "timestamp": time.time()})
+    await websocket.send_json(
+        {
+            "type": "error",
+            "code": code,
+            "message": message,
+            "session_id": session_id,
+            "timestamp": time.time(),
+        }
+    )

@@ -1,7 +1,8 @@
 """Typed results returned by ASR engines and upload endpoints."""
 
-from pydantic import BaseModel, ConfigDict, Field
 from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ASRSegment(BaseModel):
