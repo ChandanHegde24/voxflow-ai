@@ -10,7 +10,7 @@ VoxFlow AI is a multilingual speech-to-text and transcription management platfor
 - **Backend:** Python 3.12, FastAPI, Pydantic Settings, SQLAlchemy
 - **AI:** Faster-Whisper multilingual model with PyAV/FFmpeg decoding and built-in Silero VAD
 - **Database:** PostgreSQL with Alembic migrations
-- **DevOps:** Docker Compose, GitHub Actions, public cloud deployment (planned)
+- **DevOps:** Docker Compose container deployment; public cloud orchestration remains future work
 
 See [architecture](docs/architecture.md), [database design](docs/database-design.md), [API specification](docs/api-specification.md), and [development roadmap](docs/development-roadmap.md) for proposed designs.
 
@@ -25,6 +25,8 @@ screenshots/   Reserved for screenshots of real implemented UI
 .github/       GitHub configuration and future workflows
 docker-compose.yml  Local PostgreSQL service
 ```
+
+See [Docker deployment](docs/deployment.md) for production-oriented frontend, backend, and PostgreSQL containers, environment setup, persistent volumes, health checks, and smoke tests.
 
 ## Prerequisites
 

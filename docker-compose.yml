@@ -1,19 +1,114 @@
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-voxflow}
       POSTGRES_USER: ${POSTGRES_USER:-voxflow}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-    ports:
-      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U voxflow -d voxflow"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 3s
-      retries: 10
+      retries: 12
+      start_period: 10s
+    networks:
+      - internal
+    security_opt:
+      - no-new-privileges:true
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    environment:
+      APP_NAME: ${APP_NAME:-VoxFlow AI}
+      APP_ENV: ${APP_ENV:-production}
+      API_V1_PREFIX: ${API_V1_PREFIX:-/api/v1}
+      HOST: 0.0.0.0
+      PORT: 8000
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-voxflow}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-voxflow}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in .env}
+      AUTH_ACCESS_TOKEN_MINUTES: ${AUTH_ACCESS_TOKEN_MINUTES:-15}
+      AUTH_REFRESH_TOKEN_DAYS: ${AUTH_REFRESH_TOKEN_DAYS:-14}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      MODEL_SIZE: ${MODEL_SIZE:-base}
+      DEVICE: ${DEVICE:-cpu}
+      COMPUTE_TYPE: ${COMPUTE_TYPE:-int8}
+      ASR_CONCURRENCY: ${ASR_CONCURRENCY:-1}
+      AUDIO_MAX_FILE_BYTES: ${AUDIO_MAX_FILE_BYTES:-26214400}
+      AUDIO_MAX_DURATION_SECONDS: ${AUDIO_MAX_DURATION_SECONDS:-600}
+      AUDIO_VAD_FILTER: ${AUDIO_VAD_FILTER:-true}
+      HF_HOME: /var/cache/huggingface
+      HUGGINGFACE_HUB_CACHE: /var/cache/huggingface/hub
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      TORCH_HOME: /var/cache/torch
+    expose:
+      - "8000"
+    volumes:
+      - whisper_cache:/var/cache/huggingface
+      - torch_cache:/var/cache/torch
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 240s
+    networks:
+      - internal
+    security_opt:
+      - no-new-privileges:true
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ""
+        VITE_TRANSCRIPTION_WS_URL: ""
+        VITE_AUDIO_CHUNK_INTERVAL_MS: ${VITE_AUDIO_CHUNK_INTERVAL_MS:-1000}
+    restart: unless-stopped
+    init: true
+    ports:
+      - "${FRONTEND_PORT:-8080}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - internal
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  internal:
+    driver: bridge
 
 volumes:
   postgres_data:
+  whisper_cache:
+  torch_cache:
