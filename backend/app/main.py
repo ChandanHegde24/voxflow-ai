@@ -40,6 +40,8 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
                 concurrency=settings.asr_concurrency,
                 max_duration_seconds=settings.audio_max_duration_seconds,
                 vad_filter=settings.audio_vad_filter,
+                model_init_timeout_seconds=settings.asr_model_init_timeout_seconds,
+                inference_timeout_seconds=settings.asr_inference_timeout_seconds,
             )
         )
         application.state.asr_engine = engine

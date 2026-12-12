@@ -1,8 +1,11 @@
 # VoxFlow AI
 
+[![CI](https://github.com/ChandanHegde24/voxflow-ai/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ChandanHegde24/voxflow-ai/actions/workflows/ci.yml)
+[![Docker Image Validation](https://github.com/ChandanHegde24/voxflow-ai/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/ChandanHegde24/voxflow-ai/actions/workflows/docker.yml)
+
 VoxFlow AI is a multilingual speech-to-text and transcription management platform focused on Hindi, English, and Hindi-English code-switching (Hinglish). It includes Faster-Whisper upload inference, buffered WebSocket microphone transcription, and database-backed history APIs.
 
-> **Project status:** The backend and browser support uploaded and buffered live audio transcription, transcription history CRUD, and database-backed account authentication. Cloud deployment remains future work.
+> **Project status:** The backend and browser support uploaded and buffered live audio transcription, transcription history CRUD, and database-backed account authentication. The Render Blueprint and deployment runbook prepare this stack for hosted deployment; no live deployment is implied.
 
 ## Planned technology stack
 
@@ -10,7 +13,7 @@ VoxFlow AI is a multilingual speech-to-text and transcription management platfor
 - **Backend:** Python 3.12, FastAPI, Pydantic Settings, SQLAlchemy
 - **AI:** Faster-Whisper multilingual model with PyAV/FFmpeg decoding and built-in Silero VAD
 - **Database:** PostgreSQL with Alembic migrations
-- **DevOps:** Docker Compose, GitHub Actions, public cloud deployment (planned)
+- **DevOps:** Docker Compose for local containers and Render Blueprints for hosted deployment
 
 See [architecture](docs/architecture.md), [database design](docs/database-design.md), [API specification](docs/api-specification.md), and [development roadmap](docs/development-roadmap.md) for proposed designs.
 
@@ -22,9 +25,12 @@ database/      Reserved for database documentation and migrations
 docs/          Architecture, schema, API, and roadmap
 frontend/      Vite React TypeScript application
 screenshots/   Reserved for screenshots of real implemented UI
-.github/       GitHub configuration and future workflows
-docker-compose.yml  Local PostgreSQL service
+.github/       GitHub Actions CI and Docker image validation workflows
+docker-compose.yml  Local application stack
+render.yaml    Render production services and managed database
 ```
+
+See [Render deployment](docs/deployment.md) for the Render static frontend, inference backend, managed PostgreSQL, environment setup, cache behavior, migrations, backups, and post-deployment checks. [Local Docker deployment](docs/deployment.md#local-docker-compose) covers the Compose stack.
 
 ## Prerequisites
 
@@ -117,4 +123,4 @@ Registration requires a 12–128 character password; passwords are stored as Arg
 
 ## Development status and next steps
 
-The recommended next steps are authentication-provider integration, transcription history UI, test and Docker hardening, then GitHub CI and cloud deployment. Refer to the roadmap for phase exit criteria. No source code is committed automatically by this setup.
+The remaining deployment work is to provision the Render Blueprint, configure the generated service URLs, and complete the live browser and Hindi/English transcription checks in the deployment runbook. Refer to the roadmap for other product phase exit criteria. No live deployment is implied by the configuration in this repository.

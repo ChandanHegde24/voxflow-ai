@@ -15,10 +15,16 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8000
     database_url: str = "postgresql+psycopg://voxflow:voxflow@localhost:5432/voxflow"
+    database_pool_size: int = 5
+    database_max_overflow: int = 5
+    database_pool_timeout_seconds: int = 10
+    database_pool_recycle_seconds: int = 1800
     model_size: str = "base"
     device: str = "cpu"
     compute_type: str = "int8"
     asr_concurrency: int = 1
+    asr_model_init_timeout_seconds: int = 840
+    asr_inference_timeout_seconds: int = 300
     audio_max_file_bytes: int = 25 * 1024 * 1024
     audio_max_duration_seconds: int = 600
     audio_vad_filter: bool = True
@@ -40,6 +46,17 @@ class Settings(BaseSettings):
     def split_cors_origins(cls, value: object) -> object:
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
+        return value
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def use_psycopg_driver(cls, value: object) -> object:
+        """Use the installed psycopg 3 driver for Render's PostgreSQL URLs."""
+        if isinstance(value, str):
+            if value.startswith("postgres://"):
+                return "postgresql+psycopg://" + value.removeprefix("postgres://")
+            if value.startswith("postgresql://"):
+                return "postgresql+psycopg://" + value.removeprefix("postgresql://")
         return value
 
     @model_validator(mode="after")
@@ -73,6 +90,20 @@ class Settings(BaseSettings):
     def validate_asr_concurrency(cls, value: int) -> int:
         if value < 1:
             raise ValueError("ASR_CONCURRENCY must be at least 1.")
+        return value
+
+    @field_validator(
+        "database_pool_size",
+        "database_max_overflow",
+        "database_pool_timeout_seconds",
+        "database_pool_recycle_seconds",
+        "asr_model_init_timeout_seconds",
+        "asr_inference_timeout_seconds",
+    )
+    @classmethod
+    def validate_positive_runtime_limits(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("Runtime limit settings must be positive.")
         return value
 
     @field_validator("audio_max_file_bytes", "audio_max_duration_seconds")

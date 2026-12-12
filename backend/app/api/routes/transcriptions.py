@@ -34,6 +34,7 @@ from app.services.asr.errors import (
     ASRError,
     AudioTooLongError,
     EmptyAudioError,
+    InferenceTimeoutError,
     InvalidLanguageHintError,
     ModelInitializationError,
     UnsupportedAudioError,
@@ -75,6 +76,8 @@ async def transcribe_audio(
         raise HTTPException(status_code=415, detail=str(exc)) from exc
     except ModelInitializationError as exc:
         raise HTTPException(status_code=503, detail="Speech recognition is not available.") from exc
+    except InferenceTimeoutError as exc:
+        raise HTTPException(status_code=504, detail="Speech recognition timed out.") from exc
     except ASRError as exc:
         raise HTTPException(status_code=422, detail="Audio could not be transcribed.") from exc
 

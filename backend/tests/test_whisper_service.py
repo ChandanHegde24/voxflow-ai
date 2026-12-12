@@ -15,6 +15,7 @@ pytest.importorskip("av", reason="install the optional ASR dependencies to run d
 from app.services.asr.errors import (  # noqa: E402
     AudioTooLongError,
     EmptyAudioError,
+    InferenceTimeoutError,
     ModelInitializationError,
     UnsupportedAudioError,
 )
@@ -97,3 +98,39 @@ def test_missing_model_and_hinglish_hint_behavior() -> None:
         asyncio.run(WhisperService().transcribe(make_wave()))
     assert _normalize_language_hint("hinglish") is None
     assert _normalize_language_hint("HI") == "hi"
+
+
+def test_model_initialization_timeout_fails_startup(monkeypatch) -> None:
+    """A stalled model download/load aborts startup within its configured budget."""
+    import time
+
+    service = WhisperService(model_init_timeout_seconds=0.01)
+
+    def slow_initialization() -> None:
+        time.sleep(0.05)
+
+    monkeypatch.setattr(service, "_load_model", slow_initialization)
+    with pytest.raises(ModelInitializationError, match="exceeded 0.01 seconds"):
+        asyncio.run(service.initialize())
+
+
+def test_inference_timeout_keeps_capacity_reserved_until_worker_finishes(monkeypatch) -> None:
+    """A timed out thread must not let a second inference overcommit the model."""
+    service = WhisperService(inference_timeout_seconds=0.01)
+
+    def slow_transcription(*_args):
+        import time
+
+        time.sleep(0.05)
+        raise RuntimeError("finished after timeout")
+
+    monkeypatch.setattr(service, "_transcribe_sync", slow_transcription)
+
+    async def exercise_timeout() -> None:
+        with pytest.raises(InferenceTimeoutError):
+            await service._run_inference(b"audio", None)
+        assert service._semaphore.locked()
+        await asyncio.sleep(0.08)
+        assert not service._semaphore.locked()
+
+    asyncio.run(exercise_timeout())

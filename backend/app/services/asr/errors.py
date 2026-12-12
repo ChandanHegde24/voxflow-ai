@@ -23,3 +23,7 @@ class InvalidLanguageHintError(ASRError):
 
 class ModelInitializationError(ASRError):
     """The configured ASR model could not be loaded or is unavailable."""
+
+
+class InferenceTimeoutError(ASRError):
+    """ASR inference exceeded its configured service deadline."""
