@@ -63,6 +63,9 @@ export function useAudioRecorder() {
 
   const fail = useCallback((message: string) => {
     if (completedRef.current || cancelledRef.current) return
+    // Recorder cleanup can fire onstop; mark this session terminal first so
+    // that handler cannot send a normal stop control and replace the failure.
+    cancelledRef.current = true
     setSnapshot((current) => ({ ...current, status: 'failed', connection: 'disconnected', paused: false, error: message }))
     if (recorderRef.current?.state !== 'inactive') recorderRef.current?.stop()
     releaseResources()

@@ -7,8 +7,8 @@ Create Date: 2026-12-10
 
 from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision: str = "0002_auth_sessions"
 down_revision: str | None = "0001_initial_schema"
@@ -26,7 +26,9 @@ def upgrade() -> None:
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE", name="fk_auth_sessions_user_id_users"),
+        sa.ForeignKeyConstraint(
+            ["user_id"], ["users.id"], ondelete="CASCADE", name="fk_auth_sessions_user_id_users"
+        ),
         sa.PrimaryKeyConstraint("id", name="pk_auth_sessions"),
         sa.UniqueConstraint("refresh_token_hash", name="uq_auth_sessions_refresh_token_hash"),
     )

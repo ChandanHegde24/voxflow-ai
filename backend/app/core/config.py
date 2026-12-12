@@ -45,7 +45,9 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_security_settings(self) -> "Settings":
         if "*" in self.cors_origins:
-            raise ValueError("CORS_ORIGINS must list explicit origins when credentials are enabled.")
+            raise ValueError(
+                "CORS_ORIGINS must list explicit origins when credentials are enabled."
+            )
         if self.app_env.lower() in {"production", "prod"} and not self.auth_cookie_secure:
             raise ValueError("AUTH_COOKIE_SECURE must be enabled in production.")
         if self.auth_access_token_minutes < 1 or self.auth_refresh_token_days < 1:

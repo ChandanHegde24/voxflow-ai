@@ -78,12 +78,15 @@ def test_transcription_crud_is_scoped_to_owner(session: Session) -> None:
     assert get_transcription(session, another_user.id, transcription.id) is None
     assert [row.id for row in list_transcriptions(session, owner.id)[0]] == [transcription.id]
     assert list_transcriptions(session, another_user.id)[0] == []
-    assert update_transcription(
-        session,
-        another_user.id,
-        transcription.id,
-        TranscriptionUpdate(title="stolen"),
-    ) is None
+    assert (
+        update_transcription(
+            session,
+            another_user.id,
+            transcription.id,
+            TranscriptionUpdate(title="stolen"),
+        )
+        is None
+    )
     assert delete_transcription(session, another_user.id, transcription.id) is False
 
     edited = update_transcription(

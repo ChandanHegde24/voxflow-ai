@@ -3,11 +3,12 @@
 import asyncio
 import os
 from pathlib import Path
+
 import pytest
 
 from app.api.dependencies import get_websocket_user_id
 from app.services.asr.whisper_service import WhisperService
-from tests.test_transcription_api import api_client
+from tests.test_transcription_api import api_client as _api_client_fixture  # noqa: F401
 
 
 @pytest.mark.parametrize(
@@ -93,7 +94,10 @@ def test_websocket_rejects_malformed_messages(api_client) -> None:
 
 
 @pytest.mark.asr_slow
-@pytest.mark.skipif(os.getenv("RUN_ASR_SAMPLE_TESTS") != "1", reason="set RUN_ASR_SAMPLE_TESTS=1 for CPU model checks")
+@pytest.mark.skipif(
+    os.getenv("RUN_ASR_SAMPLE_TESTS") != "1",
+    reason="set RUN_ASR_SAMPLE_TESTS=1 for CPU model checks",
+)
 def test_real_cpu_whisper_over_websocket_for_english_hindi_and_hinglish_style(api_client) -> None:
     """Exercise the actual rolling ASR implementation through the socket route."""
     client, users = api_client
@@ -110,11 +114,13 @@ def test_real_cpu_whisper_over_websocket_for_english_hindi_and_hinglish_style(ap
     for filename, language_hint, expected_language in samples:
         audio = (Path(__file__).parent / "assets" / filename).read_bytes()
         with client.websocket_connect("/ws/transcribe") as socket:
-            socket.send_json({"type": "start", "codec": "audio/mpeg", "language_hint": language_hint})
+            socket.send_json(
+                {"type": "start", "codec": "audio/mpeg", "language_hint": language_hint}
+            )
             started = socket.receive_json()
             # Reassemble one browser recording from ordered transport fragments.
             for index in range(0, len(audio), 4096):
-                socket.send_bytes(audio[index:index + 4096])
+                socket.send_bytes(audio[index : index + 4096])
             socket.send_json({"type": "stop"})
             events = []
             while True:
@@ -132,4 +138,3 @@ def test_real_cpu_whisper_over_websocket_for_english_hindi_and_hinglish_style(ap
         stored = client.get(f"/api/v1/transcriptions/{completed['transcription_id']}")
         assert stored.status_code == 200
         assert stored.json()["original_text"].strip()
-

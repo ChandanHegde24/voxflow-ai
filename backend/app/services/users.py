@@ -2,9 +2,9 @@
 
 from sqlalchemy.orm import Session
 
+from app.db.session import transaction_scope
 from app.models import User
 from app.schemas.users import UserCreate
-from app.db.session import transaction_scope
 from app.utils.security import hash_password
 
 

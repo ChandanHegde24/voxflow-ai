@@ -106,7 +106,7 @@ class WhisperService(ASREngine):
         offset = 0.0
         if window_seconds is not None and duration > window_seconds:
             offset = duration - window_seconds
-            samples = samples[int(offset * 16000):]
+            samples = samples[int(offset * 16000) :]
 
         # Near-zero PCM is handled directly so Whisper cannot hallucinate from silence.
         if float(np.sqrt(np.mean(np.square(samples, dtype=np.float64)))) < 1e-5:
@@ -151,9 +151,7 @@ class WhisperService(ASREngine):
             processing_time_seconds=time.perf_counter() - started,
         )
 
-    def _decode_audio(
-        self, audio: bytes, av_module: Any, np_module: Any
-    ) -> tuple[Any, float]:
+    def _decode_audio(self, audio: bytes, av_module: Any, np_module: Any) -> tuple[Any, float]:
         """Decode bytes through PyAV to normalized 16 kHz mono float PCM."""
         if not audio:
             raise EmptyAudioError("The uploaded audio is empty.")
@@ -181,7 +179,8 @@ class WhisperService(ASREngine):
                         sample_count += int(frame_samples.size)
                         if sample_count > max_samples:
                             raise AudioTooLongError(
-                                f"Audio exceeds the {self.max_duration_seconds}-second duration limit."
+                                f"Audio exceeds the {self.max_duration_seconds}-second "
+                                "duration limit."
                             )
                         decoded.append(frame_samples)
                 for output_frame in resampler.resample(None):
@@ -199,9 +198,7 @@ class WhisperService(ASREngine):
         except ASRError:
             raise
         except Exception as exc:
-            raise UnsupportedAudioError(
-                "The uploaded file is unsupported or corrupted."
-            ) from exc
+            raise UnsupportedAudioError("The uploaded file is unsupported or corrupted.") from exc
 
     async def close(self) -> None:
         """Release CTranslate2 resources and model memory on application shutdown."""

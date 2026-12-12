@@ -7,8 +7,8 @@ Create Date: 2026-12-09
 
 from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision: str = "0001_initial_schema"
 down_revision: str | None = None
@@ -23,8 +23,12 @@ def upgrade() -> None:
         sa.Column("id", sa.Uuid(as_uuid=True), nullable=False),
         sa.Column("email", sa.String(length=320), nullable=False),
         sa.Column("password_hash", sa.String(length=256), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.PrimaryKeyConstraint("id", name="pk_users"),
         sa.UniqueConstraint("email", name="uq_users_email"),
     )
@@ -38,8 +42,12 @@ def upgrade() -> None:
         sa.Column("language", sa.String(length=16), nullable=True),
         sa.Column("duration", sa.Numeric(precision=12, scale=3), nullable=True),
         sa.Column("status", sa.String(length=16), server_default="completed", nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.CheckConstraint(
             "status IN ('recording', 'processing', 'completed', 'failed', 'interrupted')",
             name="ck_transcriptions_status",
@@ -47,7 +55,9 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "duration IS NULL OR duration >= 0", name="ck_transcriptions_duration_nonnegative"
         ),
-        sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE", name="fk_transcriptions_user_id_users"),
+        sa.ForeignKeyConstraint(
+            ["user_id"], ["users.id"], ondelete="CASCADE", name="fk_transcriptions_user_id_users"
+        ),
         sa.PrimaryKeyConstraint("id", name="pk_transcriptions"),
     )
     op.create_index(

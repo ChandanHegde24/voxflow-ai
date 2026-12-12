@@ -1,8 +1,8 @@
 """FastAPI application factory and process lifecycle."""
 
-from contextlib import asynccontextmanager
-from collections.abc import AsyncIterator
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,13 +30,17 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     engine = getattr(application.state, "asr_engine", None)
     if engine is None:
         factory = getattr(application.state, "asr_service_factory", None)
-        engine = factory() if factory else WhisperService(
-            model_size=settings.model_size,
-            device=settings.device,
-            compute_type=settings.compute_type,
-            concurrency=settings.asr_concurrency,
-            max_duration_seconds=settings.audio_max_duration_seconds,
-            vad_filter=settings.audio_vad_filter,
+        engine = (
+            factory()
+            if factory
+            else WhisperService(
+                model_size=settings.model_size,
+                device=settings.device,
+                compute_type=settings.compute_type,
+                concurrency=settings.asr_concurrency,
+                max_duration_seconds=settings.audio_max_duration_seconds,
+                vad_filter=settings.audio_vad_filter,
+            )
         )
         application.state.asr_engine = engine
     try:

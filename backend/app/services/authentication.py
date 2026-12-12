@@ -1,8 +1,8 @@
 """Account registration, login, and revocable refresh-session operations."""
 
-from datetime import UTC, datetime, timedelta
 import hashlib
 import secrets
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
@@ -95,4 +95,3 @@ def revoke_session(session: Session, auth_session_id: UUID) -> None:
     auth_session = session.get(AuthSession, auth_session_id)
     if auth_session is not None and auth_session.revoked_at is None:
         auth_session.revoked_at = datetime.now(UTC)
-

@@ -21,7 +21,9 @@ def create_transcription(
     return transcription
 
 
-def get_transcription(session: Session, owner_id: UUID, transcription_id: UUID) -> Transcription | None:
+def get_transcription(
+    session: Session, owner_id: UUID, transcription_id: UUID
+) -> Transcription | None:
     """Fetch a transcription only when it belongs to ``owner_id``."""
     statement = select(Transcription).where(
         Transcription.id == transcription_id,
@@ -66,14 +68,20 @@ def list_transcriptions(
 
 def get_dashboard_stats(session: Session, owner_id: UUID) -> dict[str, object]:
     """Return exact owner-scoped aggregates and recent records."""
-    total = session.scalar(
-        select(func.count()).select_from(Transcription).where(Transcription.user_id == owner_id)
-    ) or 0
-    duration = session.scalar(
-        select(func.coalesce(func.sum(Transcription.duration), 0)).where(
-            Transcription.user_id == owner_id
+    total = (
+        session.scalar(
+            select(func.count()).select_from(Transcription).where(Transcription.user_id == owner_id)
         )
-    ) or 0
+        or 0
+    )
+    duration = (
+        session.scalar(
+            select(func.coalesce(func.sum(Transcription.duration), 0)).where(
+                Transcription.user_id == owner_id
+            )
+        )
+        or 0
+    )
     language_rows = session.execute(
         select(
             Transcription.language,

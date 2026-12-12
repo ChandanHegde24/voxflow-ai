@@ -46,7 +46,12 @@ def create_access_token(user_id: UUID, session_id: UUID) -> str:
 
 def decode_access_token(token: str) -> tuple[UUID, UUID]:
     """Validate token signature, algorithm, expiry, and access-token purpose."""
-    claims = jwt.decode(token, _secret(), algorithms=[_JWT_ALGORITHM], options={"require": ["sub", "sid", "exp", "iat"]})
+    claims = jwt.decode(
+        token,
+        _secret(),
+        algorithms=[_JWT_ALGORITHM],
+        options={"require": ["sub", "sid", "exp", "iat"]},
+    )
     if claims.get("typ") != "access":
         raise jwt.InvalidTokenError("Wrong token purpose")
     return UUID(claims["sub"]), UUID(claims["sid"])

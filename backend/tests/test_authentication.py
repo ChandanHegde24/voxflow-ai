@@ -1,13 +1,14 @@
 """Security tests for credentials, token rotation, and account isolation."""
 
 from collections.abc import Generator
+
 import pytest
-from fastapi.testclient import TestClient
-from starlette.testclient import WebSocketDenialResponse
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
+from starlette.testclient import WebSocketDenialResponse
 
 from app.api.dependencies import get_db
 from app.db.base import Base
@@ -23,7 +24,9 @@ def auth_client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, 
 
     get_settings.cache_clear()
     engine = create_engine(
-        "sqlite+pysqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
     )
     Base.metadata.create_all(engine)
 
@@ -48,7 +51,9 @@ def auth_client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, 
 
 
 def _register(client: TestClient, email: str) -> dict[str, object]:
-    response = client.post("/api/v1/auth/register", json={"email": email, "password": "correct horse battery"})
+    response = client.post(
+        "/api/v1/auth/register", json={"email": email, "password": "correct horse battery"}
+    )
     assert response.status_code == 201, response.text
     return response.json()
 
@@ -71,14 +76,25 @@ def test_registration_argon2_login_and_logout(auth_client: TestClient) -> None:
     assert user.password_hash.startswith("$argon2id$")
     generator.close()
 
-    bad = client.post("/api/v1/auth/login", json={"email": "person@example.com", "password": "incorrect"})
+    bad = client.post(
+        "/api/v1/auth/login", json={"email": "person@example.com", "password": "incorrect"}
+    )
     assert bad.status_code == 401
-    wrong = client.post("/api/v1/auth/login", json={"email": "person@example.com", "password": "not-the-correct-password"})
+    wrong = client.post(
+        "/api/v1/auth/login",
+        json={"email": "person@example.com", "password": "not-the-correct-password"},
+    )
     assert wrong.status_code == 401
-    unknown = client.post("/api/v1/auth/login", json={"email": "missing@example.com", "password": "not-the-correct-password"})
+    unknown = client.post(
+        "/api/v1/auth/login",
+        json={"email": "missing@example.com", "password": "not-the-correct-password"},
+    )
     assert unknown.status_code == wrong.status_code
     assert unknown.json()["error"]["message"] == wrong.json()["error"]["message"]
-    signed_in = client.post("/api/v1/auth/login", json={"email": "PERSON@example.com", "password": "correct horse battery"})
+    signed_in = client.post(
+        "/api/v1/auth/login",
+        json={"email": "PERSON@example.com", "password": "correct horse battery"},
+    )
     assert signed_in.status_code == 200
     assert client.get("/api/v1/transcriptions").status_code == 200
     old_access = client.cookies.get("voxflow_access")
@@ -114,7 +130,12 @@ def test_cross_user_transcription_access_is_hidden(auth_client: TestClient) -> N
     try:
         _register(other, "other@example.com")
         assert other.get(f"/api/v1/transcriptions/{transcript_id}").status_code == 404
-        assert other.put(f"/api/v1/transcriptions/{transcript_id}", json={"title": "stolen"}).status_code == 404
+        assert (
+            other.put(
+                f"/api/v1/transcriptions/{transcript_id}", json={"title": "stolen"}
+            ).status_code
+            == 404
+        )
         assert other.delete(f"/api/v1/transcriptions/{transcript_id}").status_code == 404
         assert other.get("/api/v1/transcriptions").json()["total"] == 0
     finally:
@@ -145,4 +166,3 @@ def test_auth_rate_limiter_returns_429_after_limit() -> None:
         limiter.check("login:test", limit=2)
     assert limited.value.status_code == 429
     assert limited.value.headers == {"Retry-After": "60"}
-

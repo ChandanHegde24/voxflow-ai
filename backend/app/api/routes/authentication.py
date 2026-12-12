@@ -10,7 +10,6 @@ from starlette.concurrency import run_in_threadpool
 from app.api.dependencies import get_current_user_id
 from app.core.config import get_settings
 from app.db.session import get_db
-from app.models import AuthSession
 from app.schemas.users import LoginRequest, UserCreate, UserRead
 from app.services import authentication as service
 from app.services.rate_limit import limit_auth_attempts
@@ -22,19 +21,41 @@ Database = Annotated[Session, Depends(get_db)]
 def _set_session_cookies(response: Response, access: str, refresh: str) -> None:
     settings = get_settings()
     response.set_cookie(
-        "voxflow_access", access, httponly=True, secure=settings.auth_cookie_secure,
-        samesite="lax", max_age=settings.auth_access_token_minutes * 60, path="/",
+        "voxflow_access",
+        access,
+        httponly=True,
+        secure=settings.auth_cookie_secure,
+        samesite="lax",
+        max_age=settings.auth_access_token_minutes * 60,
+        path="/",
     )
     response.set_cookie(
-        "voxflow_refresh", refresh, httponly=True, secure=settings.auth_cookie_secure,
-        samesite="strict", max_age=settings.auth_refresh_token_days * 86400, path="/api/v1/auth",
+        "voxflow_refresh",
+        refresh,
+        httponly=True,
+        secure=settings.auth_cookie_secure,
+        samesite="strict",
+        max_age=settings.auth_refresh_token_days * 86400,
+        path="/api/v1/auth",
     )
 
 
 def _clear_session_cookies(response: Response) -> None:
     settings = get_settings()
-    response.delete_cookie("voxflow_access", path="/", secure=settings.auth_cookie_secure, httponly=True, samesite="lax")
-    response.delete_cookie("voxflow_refresh", path="/api/v1/auth", secure=settings.auth_cookie_secure, httponly=True, samesite="strict")
+    response.delete_cookie(
+        "voxflow_access",
+        path="/",
+        secure=settings.auth_cookie_secure,
+        httponly=True,
+        samesite="lax",
+    )
+    response.delete_cookie(
+        "voxflow_refresh",
+        path="/api/v1/auth",
+        secure=settings.auth_cookie_secure,
+        httponly=True,
+        samesite="strict",
+    )
 
 
 def _check_limit(request: Request, limit: int) -> None:
@@ -42,15 +63,21 @@ def _check_limit(request: Request, limit: int) -> None:
 
 
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
-async def register(values: UserCreate, request: Request, response: Response, session: Database) -> UserRead:
+async def register(
+    values: UserCreate, request: Request, response: Response, session: Database
+) -> UserRead:
     """Create an account and start its first authenticated session."""
     _check_limit(request, 5)
     try:
         user = await run_in_threadpool(service.register_user, session, values)
-        _auth_session, access, refresh = await run_in_threadpool(service._new_session, session, user)
+        _auth_session, access, refresh = await run_in_threadpool(
+            service._new_session, session, user
+        )
         await run_in_threadpool(session.commit)
     except service.EmailAlreadyRegistered:
-        raise HTTPException(status_code=409, detail="An account with this email already exists.") from None
+        raise HTTPException(
+            status_code=409, detail="An account with this email already exists."
+        ) from None
     except RuntimeError:
         session.rollback()
         raise HTTPException(status_code=503, detail="Authentication is not configured.") from None
@@ -59,7 +86,9 @@ async def register(values: UserCreate, request: Request, response: Response, ses
 
 
 @router.post("/login", response_model=UserRead)
-async def login(values: LoginRequest, request: Request, response: Response, session: Database) -> UserRead:
+async def login(
+    values: LoginRequest, request: Request, response: Response, session: Database
+) -> UserRead:
     """Authenticate credentials and establish a fresh session cookie pair."""
     _check_limit(request, 10)
     try:
@@ -68,7 +97,11 @@ async def login(values: LoginRequest, request: Request, response: Response, sess
         )
         await run_in_threadpool(session.commit)
     except service.InvalidCredentials:
-        raise HTTPException(status_code=401, detail="Invalid email or password.", headers={"WWW-Authenticate": "Bearer"}) from None
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid email or password.",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from None
     except RuntimeError:
         session.rollback()
         raise HTTPException(status_code=503, detail="Authentication is not configured.") from None
