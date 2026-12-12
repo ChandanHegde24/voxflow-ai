@@ -1,5 +1,8 @@
 # VoxFlow AI
 
+[![CI](https://github.com/ChandanHegde24/voxflow-ai/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ChandanHegde24/voxflow-ai/actions/workflows/ci.yml)
+[![Docker Image Validation](https://github.com/ChandanHegde24/voxflow-ai/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/ChandanHegde24/voxflow-ai/actions/workflows/docker.yml)
+
 VoxFlow AI is a multilingual speech-to-text and transcription management platform focused on Hindi, English, and Hindi-English code-switching (Hinglish). It includes Faster-Whisper upload inference, buffered WebSocket microphone transcription, and database-backed history APIs.
 
 > **Project status:** The backend and browser support uploaded and buffered live audio transcription, transcription history CRUD, and database-backed account authentication. Cloud deployment remains future work.
