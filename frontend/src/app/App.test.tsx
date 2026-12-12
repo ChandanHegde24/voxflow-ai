@@ -33,11 +33,11 @@ describe('application navigation', () => {
 
     expect(await screen.findByRole('heading', { name: 'Good to see you' })).toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: 'Live transcription' }))
-    expect(await screen.findAllByRole('heading', { name: 'Live transcription' })).toHaveLength(2)
+    expect(await screen.findAllByRole('heading', { name: 'Live transcription' })).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'Start recording' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('link', { name: 'History' }))
-    expect(await screen.findAllByRole('heading', { name: 'Transcription history' })).toHaveLength(2)
+    expect(await screen.findAllByRole('heading', { name: 'Transcription history' })).toHaveLength(1)
     await waitFor(() => expect(history).toHaveBeenCalled())
   })
 })
