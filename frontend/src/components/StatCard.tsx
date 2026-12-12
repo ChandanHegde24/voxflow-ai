@@ -5,6 +5,7 @@ interface StatCardProps {
   value: string
   detail: string
   icon: LucideIcon
+  loading?: boolean
   accent?: 'cyan' | 'violet' | 'blue' | 'amber'
 }
 
@@ -15,10 +16,10 @@ const accents = {
   amber: 'bg-amber-300/10 text-amber-200',
 }
 
-export function StatCard({ label, value, detail, icon: Icon, accent = 'cyan' }: StatCardProps) {
+export function StatCard({ label, value, detail, icon: Icon, loading = false, accent = 'cyan' }: StatCardProps) {
   return (
-    <article className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-lg shadow-black/10">
-      <div className="flex items-start justify-between gap-4"><div><p className="text-sm text-slate-400">{label}</p><p className="mt-3 text-3xl font-semibold tracking-tight text-white">{value}</p></div><span className={`grid h-10 w-10 place-items-center rounded-xl ${accents[accent]}`}><Icon aria-hidden="true" size={19} /></span></div>
+    <article aria-busy={loading} className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-lg shadow-black/10">
+      <div className="flex items-start justify-between gap-4"><div><p className="text-sm text-slate-400">{label}</p>{loading ? <span role="status" aria-label={`Loading ${label}`} className="mt-3 block h-9 w-16 animate-pulse rounded-md bg-slate-800" /> : <p className="mt-3 text-3xl font-semibold tracking-tight text-white">{value}</p>}</div><span className={`grid h-10 w-10 place-items-center rounded-xl ${accents[accent]}`}><Icon aria-hidden="true" size={19} /></span></div>
       <p className="mt-4 text-xs text-slate-500">{detail}</p>
     </article>
   )

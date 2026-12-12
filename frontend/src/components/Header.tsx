@@ -23,10 +23,10 @@ export function Header({ theme, onThemeToggle, onMenuClick }: HeaderProps) {
     <header className="flex min-h-[76px] items-center justify-between gap-4 border-b border-slate-800 px-5 sm:px-8">
       <div className="flex min-w-0 items-center gap-3">
         <button onClick={onMenuClick} aria-label="Open navigation" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-800 text-slate-300 hover:bg-slate-800 lg:hidden"><Menu size={19} /></button>
-        <div className="min-w-0"><h1 className="truncate text-lg font-semibold text-white">{page.title}</h1><p className="hidden truncate text-xs text-slate-500 sm:block">{page.subtitle}</p></div>
+        <div className="min-w-0"><p className="truncate text-lg font-semibold text-white">{page.title}</p><p className="hidden truncate text-xs text-slate-500 sm:block">{page.subtitle}</p></div>
       </div>
       <div className="flex items-center gap-2 sm:gap-3">
-        <Link to="/live" className="rounded-xl bg-cyan-300 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-cyan-200 sm:px-4 sm:text-sm">New recording</Link>
+        {pathname !== '/' && <Link to="/live" className="rounded-xl bg-cyan-300 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-cyan-200 sm:px-4 sm:text-sm">New recording</Link>}
         <button onClick={onThemeToggle} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} className="grid h-10 w-10 place-items-center rounded-xl border border-slate-800 text-slate-300 transition hover:bg-slate-800">
           {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
         </button>

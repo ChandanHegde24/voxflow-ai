@@ -46,7 +46,7 @@ export function HistoryPage() {
       </div>
       {history.error && <div className="mt-4"><ErrorMessage message={history.error} /></div>}
       {error && <div className="mt-4"><ErrorMessage message={error} onDismiss={() => setError(null)} /></div>}
-      <div className="mt-5"><HistoryTable rows={records} loading={history.loading} onDelete={setDeleteTarget} /></div>
+      <div className="mt-5"><HistoryTable rows={records} loading={history.loading} error={history.error} onRetry={() => void history.reload()} onDelete={setDeleteTarget} /></div>
       <div className="mt-5 flex items-center justify-between border-t border-slate-800 pt-4 text-xs text-slate-500"><span>{history.loading ? 'Loading…' : `${total === 0 ? 0 : offset + 1}–${Math.min(offset + records.length, total)} of ${total} results`}</span><div className="flex gap-2"><button onClick={() => setOffset((value) => Math.max(0, value - 20))} disabled={offset === 0 || history.loading} className="rounded-lg border border-slate-800 px-3 py-2 disabled:opacity-40">Previous</button><button onClick={() => setOffset((value) => value + 20)} disabled={offset + records.length >= total || history.loading} className="rounded-lg border border-slate-800 px-3 py-2 disabled:opacity-40">Next</button></div></div>
     </section>
     <ConfirmationDialog open={deleteTarget !== null} title="Delete transcription?" description={deleteTarget?.title ? `“${deleteTarget.title}” will be permanently removed.` : 'This transcription will be permanently removed.'} confirmLabel={deleting ? 'Deleting…' : 'Delete'} onCancel={() => setDeleteTarget(null)} onConfirm={() => void confirmDelete()} />

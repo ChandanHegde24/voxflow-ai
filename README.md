@@ -17,6 +17,20 @@ VoxFlow AI is a multilingual speech-to-text and transcription management platfor
 
 See [architecture](docs/architecture.md), [database design](docs/database-design.md), [API specification](docs/api-specification.md), and [development roadmap](docs/development-roadmap.md) for proposed designs.
 
+## UI screenshots and review
+
+The screenshots below are from the running frontend and use only the app's real loading, error, and empty states. No sample transcription data was added.
+
+| Dashboard · dark | Dashboard · light |
+| --- | --- |
+| ![VoxFlow dashboard in dark theme](screenshots/dashboard-dark.png) | ![VoxFlow dashboard in light theme](screenshots/dashboard-light.png) |
+
+| Live transcription |
+| --- |
+| ![VoxFlow live transcription workspace](screenshots/live-transcription.png) |
+
+See the [UI review report](docs/ui-review.md) for improvements and remaining issues.
+
 ## Repository layout
 
 ```text
