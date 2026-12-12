@@ -23,6 +23,7 @@ class RequestContextMiddleware:
         headers = dict(scope.get("headers", []))
         provided_id = headers.get(b"x-request-id", b"").decode("latin-1").strip()
         request_id = provided_id[:128] if provided_id else str(uuid4())
+        cf_ray = headers.get(b"cf-ray", b"").decode("latin-1").strip()[:128]
         scope.setdefault("state", {})["request_id"] = request_id
         started_at = perf_counter()
         status_code = 500
@@ -43,6 +44,7 @@ class RequestContextMiddleware:
                 "HTTP request",
                 extra={
                     "request_id": request_id,
+                    "cf_ray": cf_ray or None,
                     "method": scope.get("method"),
                     "path": scope.get("path"),
                     "status_code": status_code,

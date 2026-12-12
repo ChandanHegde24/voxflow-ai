@@ -15,6 +15,7 @@ from app.services.asr.errors import (
     ASRError,
     AudioTooLongError,
     EmptyAudioError,
+    InferenceTimeoutError,
     InvalidLanguageHintError,
     ModelInitializationError,
     UnsupportedAudioError,
@@ -38,21 +39,37 @@ class WhisperService(ASREngine):
         concurrency: int = 1,
         max_duration_seconds: int = 600,
         vad_filter: bool = True,
+        model_init_timeout_seconds: int = 840,
+        inference_timeout_seconds: int = 300,
     ) -> None:
         self.model_size = model_size
         self.device = device
         self.compute_type = compute_type
         self.max_duration_seconds = max_duration_seconds
         self.vad_filter = vad_filter
+        self.model_init_timeout_seconds = model_init_timeout_seconds
+        self.inference_timeout_seconds = inference_timeout_seconds
         self._model: WhisperModel | None = None
         self._semaphore = asyncio.Semaphore(concurrency)
+        self._inference_tasks: set[asyncio.Task[ASRResult]] = set()
 
     async def initialize(self) -> None:
         """Load weights off the event loop and fail startup with a safe diagnostic."""
         if self._model is not None:
             return
         try:
-            await asyncio.to_thread(self._load_model)
+            await asyncio.wait_for(
+                asyncio.to_thread(self._load_model), timeout=self.model_init_timeout_seconds
+            )
+        except TimeoutError as exc:
+            logger.error(
+                "Faster-Whisper initialization timed out (model=%s, timeout_seconds=%s)",
+                self.model_size,
+                self.model_init_timeout_seconds,
+            )
+            raise ModelInitializationError(
+                f"Model initialization exceeded {self.model_init_timeout_seconds} seconds."
+            ) from exc
         except Exception as exc:
             logger.exception(
                 "Faster-Whisper initialization failed (model=%s, device=%s)",
@@ -75,18 +92,66 @@ class WhisperService(ASREngine):
     async def transcribe(self, audio: bytes, language_hint: str | None = None) -> ASRResult:
         """Run decode and inference in a worker thread, bounded by configured capacity."""
         hint = _normalize_language_hint(language_hint)
-        async with self._semaphore:
-            return await asyncio.to_thread(self._transcribe_sync, audio, hint)
+        return await self._run_inference(audio, hint)
 
     async def transcribe_window(
         self, audio: bytes, *, window_seconds: float, language_hint: str | None = None
     ) -> ASRResult:
         """Decode the growing container and infer on its overlapping tail window."""
         hint = _normalize_language_hint(language_hint)
-        async with self._semaphore:
-            return await asyncio.to_thread(
-                self._transcribe_sync, audio, hint, max(1.0, window_seconds)
+        return await self._run_inference(audio, hint, max(1.0, window_seconds))
+
+    async def _run_inference(
+        self, audio: bytes, language_hint: str | None, window_seconds: float | None = None
+    ) -> ASRResult:
+        """Bound inference and retain its slot until timed-out thread work ends."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.inference_timeout_seconds
+        try:
+            await asyncio.wait_for(
+                self._semaphore.acquire(), timeout=self.inference_timeout_seconds
             )
+        except TimeoutError as exc:
+            raise InferenceTimeoutError("ASR capacity wait exceeded its deadline.") from exc
+
+        slot_transferred = False
+
+        def release_after_worker_finishes(finished: asyncio.Task[ASRResult]) -> None:
+            if not finished.cancelled():
+                finished.exception()
+            self._semaphore.release()
+
+        def forget_finished_worker(finished: asyncio.Task[ASRResult]) -> None:
+            self._inference_tasks.discard(finished)
+
+        try:
+            task = asyncio.create_task(
+                asyncio.to_thread(self._transcribe_sync, audio, language_hint, window_seconds)
+            )
+            self._inference_tasks.add(task)
+            task.add_done_callback(forget_finished_worker)
+            try:
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    raise TimeoutError
+                return await asyncio.wait_for(asyncio.shield(task), timeout=remaining)
+            except TimeoutError as exc:
+                slot_transferred = True
+                task.add_done_callback(release_after_worker_finishes)
+                logger.error(
+                    "Faster-Whisper inference timed out (timeout_seconds=%s)",
+                    self.inference_timeout_seconds,
+                )
+                raise InferenceTimeoutError(
+                    f"Transcription exceeded {self.inference_timeout_seconds} seconds."
+                ) from exc
+            except asyncio.CancelledError:
+                slot_transferred = True
+                task.add_done_callback(release_after_worker_finishes)
+                raise
+        finally:
+            if not slot_transferred:
+                self._semaphore.release()
 
     def _transcribe_sync(
         self, audio: bytes, language_hint: str | None, window_seconds: float | None = None
@@ -202,6 +267,15 @@ class WhisperService(ASREngine):
 
     async def close(self) -> None:
         """Release CTranslate2 resources and model memory on application shutdown."""
+        pending = [task for task in self._inference_tasks if not task.done()]
+        if pending:
+            _, pending = await asyncio.wait(pending, timeout=30)
+        if pending:
+            logger.warning(
+                "Leaving Whisper model loaded while inference threads are still draining",
+                extra={"pending_inference_count": len(pending)},
+            )
+            return
         model, self._model = self._model, None
         if model is not None:
             await asyncio.to_thread(self._release_model, model)

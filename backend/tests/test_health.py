@@ -1,6 +1,8 @@
 """Tests for service health routes and standard request error handling."""
 
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.exc import OperationalError
 
 from app.main import app
 
@@ -26,6 +28,33 @@ def test_versioned_health_route_is_available() -> None:
 
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
+
+
+def test_readiness_requires_model_and_database(monkeypatch) -> None:
+    """Render readiness only succeeds when startup loaded ASR and PostgreSQL responds."""
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    monkeypatch.setattr("app.db.session.get_engine", lambda: engine)
+    try:
+        with TestClient(app) as client:
+            response = client.get("/api/ready")
+        assert response.status_code == 200
+        assert response.json()["status"] == "ok"
+    finally:
+        engine.dispose()
+
+
+def test_readiness_reports_database_outage(monkeypatch) -> None:
+    """A database outage prevents Render from routing production traffic."""
+
+    def unavailable_engine():
+        raise OperationalError("SELECT 1", {}, RuntimeError("database unavailable"))
+
+    monkeypatch.setattr("app.db.session.get_engine", unavailable_engine)
+    with TestClient(app) as client:
+        response = client.get("/api/ready")
+
+    assert response.status_code == 503
+    assert response.json()["error"]["message"] == "Database is not ready."
 
 
 def test_health_query_validation_uses_error_envelope() -> None:

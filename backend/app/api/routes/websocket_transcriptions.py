@@ -18,7 +18,7 @@ from app.core.config import get_settings
 from app.db.session import get_db
 from app.schemas.transcriptions import TranscriptionCreate
 from app.services import transcriptions as transcription_service
-from app.services.asr.errors import ASRError
+from app.services.asr.errors import ASRError, InferenceTimeoutError
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -344,12 +344,32 @@ async def transcribe_socket(
                 try:
                     await emit_result(flush=False)
                     last_inference = now
+                except InferenceTimeoutError:
+                    await _error(
+                        websocket,
+                        "inference_timeout",
+                        "Transcription took too long. Please try a shorter recording.",
+                        session_id,
+                    )
+                    encoded.clear()
+                    paused = True
                 except ASRError as exc:
                     await _error(websocket, "audio_decode_failed", str(exc), session_id)
                     encoded.clear()
                     paused = True
     except WebSocketDisconnect:
         logger.info("Transcription WebSocket disconnected", extra={"session_id": session_id})
+    except InferenceTimeoutError:
+        logger.warning("Transcription inference timed out", extra={"session_id": session_id})
+        try:
+            await _error(
+                websocket,
+                "inference_timeout",
+                "Transcription took too long. Please try a shorter recording.",
+                session_id,
+            )
+        except Exception:
+            pass
     except Exception:
         logger.exception("Transcription WebSocket failed", extra={"session_id": session_id})
         try:

@@ -1,0 +1,105 @@
+services:
+  - type: web
+    name: voxflow-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    region: oregon
+    plan: 2c-8g
+    branch: main
+    autoDeployTrigger: checksPass
+    healthCheckPath: /api/ready
+    preDeployCommand: alembic -c /app/alembic.ini upgrade head
+    dockerCommand: /bin/sh -c 'exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-10000}" --workers 1 --limit-concurrency 50 --backlog 128 --ws-max-size 1048576 --ws-max-queue 32 --timeout-keep-alive 75 --timeout-graceful-shutdown 240'
+    maxShutdownDelaySeconds: 300
+    disk:
+      name: voxflow-model-cache
+      mountPath: /var/cache
+      sizeGB: 5
+    envVars:
+      - key: APP_NAME
+        value: VoxFlow AI
+      - key: APP_ENV
+        value: production
+      - key: API_V1_PREFIX
+        value: /api/v1
+      - key: DATABASE_URL
+        fromDatabase:
+          name: voxflow-db
+          property: connectionString
+      - key: CORS_ORIGINS
+        sync: false
+      - key: AUTH_JWT_SECRET
+        generateValue: true
+      - key: AUTH_COOKIE_SECURE
+        value: "true"
+      - key: AUTH_ACCESS_TOKEN_MINUTES
+        value: "15"
+      - key: AUTH_REFRESH_TOKEN_DAYS
+        value: "14"
+      - key: MODEL_SIZE
+        value: base
+      - key: DEVICE
+        value: cpu
+      - key: COMPUTE_TYPE
+        value: int8
+      - key: ASR_CONCURRENCY
+        value: "1"
+      - key: ASR_MODEL_INIT_TIMEOUT_SECONDS
+        value: "840"
+      - key: ASR_INFERENCE_TIMEOUT_SECONDS
+        value: "180"
+      - key: AUDIO_MAX_FILE_BYTES
+        value: "26214400"
+      - key: AUDIO_MAX_DURATION_SECONDS
+        value: "300"
+      - key: AUDIO_VAD_FILTER
+        value: "true"
+      - key: DATABASE_POOL_SIZE
+        value: "5"
+      - key: DATABASE_MAX_OVERFLOW
+        value: "5"
+      - key: DATABASE_POOL_TIMEOUT_SECONDS
+        value: "10"
+      - key: DATABASE_POOL_RECYCLE_SECONDS
+        value: "1800"
+      - key: HF_HOME
+        value: /var/cache/huggingface
+      - key: HUGGINGFACE_HUB_CACHE
+        value: /var/cache/huggingface/hub
+      - key: HF_HUB_DISABLE_TELEMETRY
+        value: "1"
+      - key: TORCH_HOME
+        value: /var/cache/torch
+      - key: LOG_LEVEL
+        value: INFO
+
+  - type: web
+    name: voxflow-web
+    runtime: static
+    rootDir: frontend
+    branch: main
+    autoDeployTrigger: checksPass
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: VITE_API_BASE_URL
+        sync: false
+      - key: VITE_TRANSCRIPTION_WS_URL
+        sync: false
+      - key: VITE_AUDIO_CHUNK_INTERVAL_MS
+        value: "1000"
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+databases:
+  - name: voxflow-db
+    databaseName: voxflow
+    user: voxflow
+    region: oregon
+    plan: 0.5c-1g
+    diskSizeGB: 5
+    postgresMajorVersion: "16"

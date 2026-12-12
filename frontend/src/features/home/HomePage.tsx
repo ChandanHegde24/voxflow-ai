@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AudioLines, CircleStop, Languages, LoaderCircle, Mic, Pause, Play, Radio, Square } from 'lucide-react'
+import { getTranscriptionSocketUrl } from '../transcriptions/websocketService'
 
 type ServerMessage = {
   type: string
@@ -14,7 +15,6 @@ type ServerMessage = {
 
 type FinalSegment = { id: string; text: string; start?: number; end?: number }
 
-const websocketUrl = import.meta.env.VITE_TRANSCRIPTION_WS_URL ?? 'ws://localhost:8000/ws/transcribe'
 const supportedCodecs = [
   'audio/webm;codecs=opus',
   'audio/ogg;codecs=opus',
@@ -71,7 +71,7 @@ export function HomePage() {
       setConnecting(true)
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       streamRef.current = stream
-      const socket = new WebSocket(websocketUrl)
+      const socket = new WebSocket(getTranscriptionSocketUrl())
       socketRef.current = socket
       socket.onopen = () => {
         socket.send(JSON.stringify({ type: 'start', codec, language_hint: 'auto' }))
